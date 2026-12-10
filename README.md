@@ -1,167 +1,321 @@
 # Arkan Real Estate CRM
 
-Arabic RTL CRM for real estate managers and employees: properties, owners, clients/requests, follow-ups, deals, finance and attendance.
+نظام CRM عقاري عربي RTL لإدارة العقارات والعملاء والملاك والمتابعات والصفقات والمالية والحضور، بواجهة Next.js وخادم NestJS وقاعدة PostgreSQL.
 
-**Current stage:** real backend authentication and database foundation, with a substantial frontend mock prototype. Most business submissions are local page state, not database records. Reports/marketing are coming soon. Read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) before development and [TODO.md](TODO.md) for remaining work.
+**الحالة الحالية:** المشروع يملك backend وواجهات حقيقية لمعظم مجالات العمل (المصادقة، الصلاحيات، العقارات، العملاء، الصفقات، المالية، المتابعات، الإشعارات). الحضور والتقارير والتسويق والرواتب ما زالت غير مكتملة. راجع [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) للحالة التفصيلية، و[TODO.md](TODO.md) لما تبقى قبل VPS.
 
-## Stack and structure
+> هذا الدليل مخصص لجهاز Windows جديد مع **قاعدة بيانات فارغة جديدة**. GitHub ينقل الكود فقط؛ لا تنقل قاعدة `arkan_crm` القديمة ولا صور العملاء/العقارات القديمة إلى هذا الجهاز.
 
-Next.js 16.3.4 / React 19.2.8 / TypeScript 5.9.3 frontend; NestJS 11.2.3 backend; Prisma 6.19.3 / PostgreSQL; Redis / BullMQ. Resolved versions are in package-lock.json.
+## المتطلبات
 
-- apps/frontend: App Router, domain UI/mocks, authentication client and shared components.
-- apps/backend: authentication/health infrastructure, business module scaffolds, Prisma schema/migrations.
-- packages/shared: API contracts and role types; compiled before applications.
-- docs: original scope/architecture decisions and focused implementation notes.
-- scripts: standalone draft/NFC logic tests.
-- docker: application image recipes. Root Compose currently starts **PostgreSQL and Redis only**.
+| المكوّن | المطلوب |
+|---|---|
+| Git | أي إصدار حديث |
+| Node.js | `>=22` (تم التحقق بـ `24.16.0`) |
+| npm | يأتي مع Node؛ تم التحقق بـ `11.13.0` |
+| Docker Desktop | مع Docker Compose |
+| PowerShell | Windows 10/11 |
 
-## Clean-machine local setup
+## المنافذ الفعلية
 
-Requires Git/access to the repository, Node.js **>=22** with npm, Docker with Compose, and free ports 3000, 4000, 5432, 6379. Examples use Windows PowerShell and npm.cmd; on Linux/macOS use npm and cp instead.
+| الخدمة | المنفذ |
+|---|---|
+| Frontend | `3001` |
+| Backend | `4001` |
+| PostgreSQL | `5433` |
+| Redis | `6379` |
+
+> لا تعتمد على أرقام 3000/4000/5432 القديمة. المنافذ أعلاه هي إعدادات المشروع الحالية.
+
+## 1. استنساخ المشروع
 
 ```powershell
-git clone <repository-url> arkan-crm
+git clone https://github.com/omar9kk1/arkan-crm.git
 Set-Location arkan-crm
+```
+
+## 2. إنشاء ملفات البيئة
+
+```powershell
 Copy-Item apps/backend/.env.example apps/backend/.env
 Copy-Item apps/frontend/.env.local.example apps/frontend/.env.local
 ```
 
-Copy templates only on a clean checkout; do not overwrite an existing environment. Edit backend .env before starting:
+لا تضع أي ملف `.env` أو `.env.local` في Git. هما مستثنيان بالفعل.
 
-- Set NODE_ENV to development, PORT to 4000 and FRONTEND_ORIGIN to http://localhost:3000.
-- Configure DATABASE_URL for the local PostgreSQL service, matching the development database initialization settings in docker-compose.yml.
-- Set REDIS_HOST to localhost and REDIS_PORT to 6379.
-- Replace JWT_ACCESS_SECRET with an independently generated random secret of at least 32 characters. Configure JWT_ISSUER and JWT_AUDIENCE consistently.
-- JWT_ACCESS_TTL_SECONDS is optional (default 900). JWT_REFRESH_SECRET in the template is unused by current code.
+### `apps/backend/.env`
 
-Generate a fresh local secret with the following command and place its output only in your untracked backend .env. Do not share/commit it:
+اضبط الأسماء التالية (القيم أدناه أمثلة محلية، وليست أسرارًا إنتاجية). استبدل `<user>` و`<password>` بقيم PostgreSQL المحلية، واستبدل placeholder السر بقيمة عشوائية:
+
+```dotenv
+NODE_ENV=development
+PORT=4001
+FRONTEND_ORIGIN=http://localhost:3001
+DATABASE_URL=postgresql://<user>:<password>@localhost:5433/arkan_crm?schema=public
+REDIS_HOST=localhost
+REDIS_PORT=6379
+JWT_ACCESS_SECRET=<generate-a-random-secret-at-least-32-chars>
+JWT_ISSUER=arkan-crm
+JWT_AUDIENCE=arkan-crm-users
+AUTH_COOKIE_MODE=cookie
+COOKIE_SECURE=false
+```
+
+مهم:
+
+- `DATABASE_URL` يجب أن يطابق إعدادات PostgreSQL في `docker-compose.yml` المحلي. لا تنسخ قيمة إنتاجية.
+- `JWT_ACCESS_SECRET` يجب أن يكون عشوائيًا و32 حرفًا على الأقل. أنشئه محليًا:
 
 ```powershell
 node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 ```
 
-Frontend .env.local must contain the public API address:
+- `AUTH_COOKIE_MODE=cookie` هو الوضع المحلي الحالي. يجب أن يطابق `NEXT_PUBLIC_AUTH_MODE` في الواجهة.
+- `COOKIE_SECURE=false` مسموح محليًا على HTTP فقط. الإنتاج يحتاج HTTPS و`true`.
+- `STORAGE_ROOT` اختياري لتحديد مكان صور العقارات. الافتراضي `%USERPROFILE%\.arkan-crm\storage`.
+- مفاتيح Web Push (`PUSH_VAPID_*`) اختيارية، وتلزم فقط عند تفعيل Push.
+
+### `apps/frontend/.env.local`
 
 ```dotenv
-NEXT_PUBLIC_API_URL=http://localhost:4000
+NEXT_PUBLIC_API_URL=http://localhost:4001
+NEXT_PUBLIC_AUTH_MODE=cookie
+CSP_MODE=report-only
 ```
 
-Use **.env.local.example**, not frontend .env.example: the latter currently contains a backend-only CORS setting. Never add secrets to NEXT_PUBLIC variables. Full environment requirements are in PROJECT_CONTEXT.md.
+- لا تضع أسرارًا في أي متغير يبدأ بـ`NEXT_PUBLIC_`.
+- `CSP_MODE=report-only` هو الوضع المحلي. `enforce` يحتاج مراجعة منفصلة.
+- تغيير `NEXT_PUBLIC_API_URL` يحتاج إعادة تشغيل الواجهة، وإعادة بناء في الإنتاج.
 
-Install and prepare services from the repository root:
+## 3. تثبيت المكتبات وتوليد Prisma
 
 ```powershell
-npm.cmd ci
-npm.cmd run db:generate
-npm.cmd run build -w @arkan/shared
+npm ci
+npm run db:generate
+npm run build -w @arkan/shared
+```
+
+## 4. تشغيل PostgreSQL وRedis
+
+```powershell
 docker compose up -d postgres redis
 docker compose ps
 docker compose exec postgres pg_isready -U postgres
 docker compose exec redis redis-cli ping
 ```
 
-Wait until PostgreSQL is accepting connections and Redis answers PONG. Then, for this new development database:
+انتظر حتى يصبح PostgreSQL جاهزًا وRedis يرد `PONG`.
+
+> Compose الحالي مخصص للتطوير المحلي. لا تستخدم بيانات الاعتماد الافتراضية أو منفذ 5433 المكشوف في VPS.
+
+## 5. تهيئة قاعدة جديدة وفارغة
+
+هذه الخطوة مخصصة لقاعدة جديدة فقط. **لا تشغّلها على قاعدة `arkan_crm` القديمة** ولا على أي قاعدة تحتوي بيانات شركة.
 
 ```powershell
-npm.cmd run db:deploy -w @arkan/backend
-npm.cmd run db:seed -w @arkan/backend
-npm.cmd run dev
+npm run db:deploy -w @arkan/backend
 ```
 
-The seed creates a manager, an employee and the employee profile. Development-only seed account definitions are in apps/backend/prisma/seed.cjs; credentials are intentionally not reproduced in this guide. Seed is disabled in production and preserves existing account passwords. It is not a password-reset tool.
+هذا يطبّق **جميع الـ27 migration**، بما فيها:
 
-Open [login](http://localhost:3000/login). Manager accounts go to /manager; employee accounts go to /employee.
+- `20261122120000_finance_fx_reporting` — تحويل العملات وحقول KWD/FX.
 
-The second migration intentionally fails when existing financial rows need a staged backfill. Do not delete data to bypass it. Check the target database before applying migrations/seed.
+على قاعدة فارغة لا يوجد Backfill مطلوب. الـBackfill يخص فقط قاعدة قديمة تحتوي حركات EGP سابقة.
 
-## Everyday development
-
-Run both applications:
+للتحقق من الحالة:
 
 ```powershell
-npm.cmd run dev
+Set-Location apps/backend
+npx prisma migrate status
+Set-Location ../..
 ```
 
-Or run these in separate terminals, without also running the combined command:
+يجب أن تظهر قاعدة `arkan_crm` وأن كل الـ27 migrations مطبقة.
+
+### هل أحتاج `db:seed`؟
+
+**لا تلقائيًا.** `npm run db:seed` ينشئ حسابي MANAGER وEMPLOYEE تجريبيين فقط، وليس OWNER. لا تشغّله إلا إذا أردت حسابات تجريبية في التطوير. افحص `apps/backend/prisma/seed.cjs` أولًا، ولا تشغّله في production.
+
+## 6. إنشاء أول حساب OWNER
+
+لا توجد حاليًا واجهة أو API لإنشاء أول OWNER من الصفر. المسار المدعوم محليًا هو:
+
+1. إنشاء حساب MANAGER تجريبي عبر seed (اختياري لكنه أسرع مسار محلي):
 
 ```powershell
-npm.cmd run dev:backend
-npm.cmd run dev:frontend
+npm run db:seed -w @arkan/backend
 ```
 
-Rebuild shared after shared-contract changes:
+هذا ينشئ `manager@arkan.test` و`employee@arkan.test`. كلمة المرور التجريبية معرفة داخل `seed.cjs`؛ لا تُستخدم خارج التطوير.
+
+2. معاينة ترقية المدير إلى OWNER (Dry-run، بلا كتابة):
 
 ```powershell
-npm.cmd run build -w @arkan/shared
+node --env-file=apps/backend/.env apps/backend/prisma/promote-owner.cjs --email manager@arkan.test
 ```
 
-- Frontend: http://localhost:3000/login
-- Backend liveness: http://localhost:4000/health
-- Backend database/queue readiness: http://localhost:4000/health/ready
-
-Backend success responses wrap content in data; errors wrap statusCode/message/path in error. Real endpoints are GET /health, GET /health/ready, POST /auth/login, POST /auth/refresh, POST /auth/logout and GET /auth/me. Business modules do not yet expose APIs.
-
-For another device, use an API address reachable from that browser, configure the actual frontend origin, and review existing development-origin settings in backend main.ts and frontend next.config.ts. Browser storage is separate for localhost and LAN origins. Restart after environment changes; rebuild frontend production assets after public API URL changes.
-
-Stop development processes with Ctrl+C. Stop data services while preserving volumes:
+3. تنفيذ الترقية:
 
 ```powershell
-docker compose down
+node --env-file=apps/backend/.env apps/backend/prisma/promote-owner.cjs --email manager@arkan.test --apply --confirm
 ```
 
-Do not delete Docker volumes without explicit approval and an appropriate backup.
+الترقية:
 
-## Build and production-mode mechanisms
+- ترفض وجود OWNER مسبقًا.
+- ترفض التخمين عند وجود أكثر من MANAGER نشط دون `--email`.
+- ترفع `authVersion` وتُبطل كل الجلسات السابقة.
+- تتطلب تسجيل دخول جديد بعدها.
 
-These are existing build/start commands, not a complete production deployment procedure. Configure the intended environments first; NEXT_PUBLIC_API_URL is embedded during frontend build.
+> **قبل VPS:** لا يوجد مسار إنتاجي مدعوم لأول OWNER. هذه مهمة مفتوحة في [TODO.md](TODO.md).
+
+## 7. تشغيل التطبيقات
 
 ```powershell
-npm.cmd run db:generate
-npm.cmd run build
+npm run dev
 ```
 
-After approved migration deployment to the intended database, start each application in a separate terminal/process with production environment supplied:
+أو منفصلين:
 
 ```powershell
-npm.cmd run start -w @arkan/backend
-npm.cmd run start -w @arkan/frontend
+npm run backend:start
+npm run dev:frontend
 ```
 
-Backend start runs node dist/main.js; the frontend start script runs next start. The configured frontend build uses standalone output; the frontend Dockerfile supplies its standalone server and required static/public assets. Validate the chosen runtime before deployment rather than assuming the start script proves standalone packaging works. Set NODE_ENV=production in the process environment. Do not run demo seed in production.
+أوامر إدارة الخادم:
 
-Application image recipes can be built from repository root:
+```powershell
+npm run backend:status
+npm run backend:logs
+npm run backend:stop
+npm run backend:restart
+```
+
+### روابط التشغيل
+
+- تسجيل الدخول: `http://localhost:3001/login`
+- الواجهة: `http://localhost:3001`
+- صحة الخادم: `http://localhost:4001/health`
+- جاهزية قاعدة البيانات والطابور: `http://localhost:4001/health/ready`
+
+## 8. أوامر التطوير
+
+| الهدف | الأمر |
+|---|---|
+| تشغيل الكل | `npm run dev` |
+| Backend فقط | `npm run backend:start` |
+| Frontend فقط | `npm run dev:frontend` |
+| Typecheck + lint | `npm run check` |
+| Typecheck فقط | `npm run typecheck` |
+| Lint فقط | `npm run lint` |
+| بناء كامل | `npm run build` |
+| بناء shared فقط | `npm run build -w @arkan/shared` |
+| Prisma generate | `npm run db:generate` |
+| Prisma validate | `npm run db:validate -w @arkan/backend` |
+| Prisma deploy | `npm run db:deploy -w @arkan/backend` |
+
+بعد تغيير أي عقد في `packages/shared`:
+
+```powershell
+npm run build -w @arkan/shared
+```
+
+## 9. الاختبارات والفحص
+
+### اختبارات الخادم
+
+اختبارات التكامل تحتاج PostgreSQL حقيقية. استخدم قاعدة الاختبار المعزولة فقط:
+
+```powershell
+$env:TEST_DATABASE_URL="postgresql://<user>:<password>@localhost:5433/arkan_crm_api_test?schema=public"
+npm run test -w @arkan/backend
+```
+
+**ممنوع** توجيه `TEST_DATABASE_URL` إلى `arkan_crm` أو أي قاعدة شركة. أداة `resetDatabase` تفرّغ الجداول، ويجب التحقق يدويًا من اسم القاعدة قبل التشغيل حتى يُضاف الحارس البرمجي.
+
+اختبارات مركزة:
+
+```powershell
+npm run test -w @arkan/backend -- finance.spec.ts fx-rate.spec.ts finance-fx-backfill.spec.ts finance-fx-backfill-guard.spec.ts frontend-finance-model.spec.ts
+```
+
+يوجد حاليًا **100 ملف spec** في `apps/backend/test`.
+
+### فحوصات الجودة
+
+```powershell
+npm run typecheck
+npm run lint
+npm run build
+npm run db:validate -w @arkan/backend
+npm run csp:test -w @arkan/frontend
+```
+
+### فحوصات CSP بعد البناء الإنتاجي
+
+```powershell
+npm run csp:verify -w @arkan/frontend
+npm run csp:preview -w @arkan/frontend
+```
+
+`csp:preview` يحتاج إيقاف dev frontend أولًا.
+
+### سكربتات مساندة
+
+```powershell
+node scripts/test-form-drafts.cjs
+node scripts/test-nfc-attendance.cjs
+```
+
+## 10. البناء وDocker
+
+```powershell
+npm run build
+```
+
+البناء:
+
+1. يبني `packages/shared`.
+2. يبني `apps/backend`.
+3. يبني `apps/frontend` ثم يشغّل `scripts/csp-hashes.mjs`.
+
+لتشغيل الإنتاج محليًا بعد البناء:
+
+```powershell
+npm run start -w @arkan/backend
+npm run start -w @arkan/frontend
+```
+
+Dockerfiles موجودة:
 
 ```powershell
 docker build -f docker/backend.Dockerfile -t arkan-backend .
 docker build -f docker/frontend.Dockerfile --build-arg NEXT_PUBLIC_API_URL=<public-api-origin> -t arkan-frontend .
 ```
 
-Replace angle-bracket placeholders before executing. Frontend image runs standalone output; backend image runs compiled Nest. Neither automatically applies migrations or seeds. Current Compose has no application/migration services, so docker compose up does not start the web applications. Runtime networking, secrets, TLS, backups, hosting and CI/CD remain to be configured/reviewed.
+**مهم:** Compose الحالي لا يشغّل frontend/backend/migration/proxy. لا تعتبره نشرًا إنتاجيًا. راجع [TODO.md](TODO.md) قبل VPS.
 
-## Tests and quality checks
+## 11. ما لا ينتقل عبر GitHub
 
-After dependency installation, Prisma generation and shared build:
+- بيانات PostgreSQL (قاعدة `arkan_crm`).
+- صور العقارات والملفات داخل `STORAGE_ROOT`.
+- ملفات `.env` و`.env.local` والأسرار.
+- مفاتيح VAPID.
+- النسخ الاحتياطية والسجلات المحلية.
+- `node_modules`, `.next`, `dist`.
 
-```powershell
-npm.cmd test
-node scripts/test-form-drafts.cjs
-node scripts/test-nfc-attendance.cjs
-npm.cmd run typecheck
-npm.cmd run lint
-npm.cmd run db:validate -w @arkan/backend
-npm.cmd run format:check
-```
+**لهذا الجهاز الجديد:** ابدأ بقاعدة فارغة جديدة، ولا تستعد قاعدة `arkan_crm` القديمة، ولا تنسخ صور العملاء/العقارات القديمة. إن احتجت بيانات قديمة مستقبلًا فهذا قرار منفصل يحتاج موافقة ونسخة احتياطية متحققة.
 
-Jest uses Prisma/queue test doubles; it does not require a live database and does not verify real database concurrency. Standalone scripts check draft lifecycle and mock NFC logic using local harnesses, not a browser/physical tag. No browser E2E/load or business API suite exists yet.
+## 12. قيود حالية قبل VPS
 
-Handoff verification on 2026-10-02: **3 Jest suites / 12 tests passed**, both standalone scripts passed. This documentation-only task did not run production build, live migrations, Docker image deployment, browser/physical NFC checks or load tests.
+- الحضور غير منفّذ خادميًا؛ الصفحات Coming Soon.
+- لا مسار إنتاجي لأول OWNER.
+- PostgreSQL في Compose مكشوف ببيانات تطوير افتراضية.
+- بناء الواجهة لا يضبط auth/CSP/API الإنتاجية افتراضيًا.
+- صور العقارات على filesystem محلي بلا volume دائم.
+- لا HTTPS/Reverse Proxy/Backups/Monitoring موثق.
+- لا CI/E2E/coverage gates.
+- Finance/Deals/Recommendations فيها استعلامات غير محدودة.
+- تقارير/تسويق/رواتب/S3/AI غير مكتملة.
 
-## Important limitations
-
-- Most business saves update component state only. Draft autosave is temporary recovery, not final-record persistence or database backup.
-- Auth uses sessionStorage and real backend validation; mock NFC uses editable localStorage. Neither is a finished production session/attendance security design.
-- CORS includes hardcoded development origins, Compose has development database credentials and exposes PostgreSQL beyond loopback. Review before deployment.
-- Frontend exchange/floors/budget bundles outpace the database model; money precision also needs reconciliation.
-- Source backup does not include local environment secrets, database contents or browser data.
-
-Preserve the existing architecture/UI; keep mock and real behavior explicit. Never commit secrets, and do not push without the user's request. See PROJECT_CONTEXT.md for security, source references, data flows and deployment unknowns.
+راجع [TODO.md](TODO.md) للقائمة المرتبة، و[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) للتفاصيل المعمارية.

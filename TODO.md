@@ -1,57 +1,183 @@
-# Remaining Work
+# Remaining Work — Arkan CRM
 
-Source-based handoff checklist, reviewed 2026-10-02. Items below reflect current scaffolds, mock implementations, tests and documented MVP scope. They are not authorization to change the database, security or product scope.
+آخر مراجعة للكود: **2026-12-10**. هذا الملف يعكس حالة الكود الحالية، وليس توقعات أو خطة قديمة.
 
-## 1. Resolve contracts before real integration
+**عدد المهام المفتوحة:** 9 محاور قبل VPS (34 بندًا) + 3 محاور لتحويل العملات (10 بنود) + 8 محاور مؤجلة (22 بندًا) = 66 بندًا مفتوحًا.
 
-- [ ] Reconcile frontend multi-type property/client bundles, exchange requests, budget ranges, structured floors and NFC tags with the existing Prisma schema/shared contracts. These currently lack a complete persistent representation.
-- [ ] Resolve mock KWD thousandths versus Decimal(14,2) database precision; define explicit money/currency conversion contracts before writing finance APIs.
-- [ ] Reconcile parser property types/legacy fields with active editors and district data. Add regression cases for Arabic number formats, missing values, exchange splits and manual corrections.
-- [ ] Preserve SQL CHECK constraints and deletion restrictions. If financial tables contain records before refinement migration, prepare a reviewed staged backfill instead of deleting data.
+> لا تمنح هذه القائمة إذنًا لتغيير قاعدة بيانات حقيقية أو أسرار أو صلاحيات. راجع `AGENTS.md` و`PROJECT_CONTEXT.md` قبل التنفيذ.
 
-## 2. Implement the planned business backend
+## تم إنجازه ولا يحتاج إعادة فتح
 
-Evidence: corresponding src domain modules are empty; frontend calls only authentication APIs.
+هذه بنود كانت مفتوحة في التوثيق القديم وتم التحقق من تنفيذها في الكود الحالي:
 
-- [ ] User/employee management: real User + EmployeeProfile creation, temporary-credential lifecycle and server permissions; current employee form is mock only.
-- [ ] Clients/owners and property CRUD with ownership/responsibility, assignments, approval/rejection/change-request transitions and audit records.
-- [ ] Persist client requests and connect linked-property choices to real records after approving their schema mapping.
-- [ ] Follow-ups: persistence, result/completion/rescheduling and employee access rules.
-- [ ] Manager deal workflow: record deal, change property status without deletion, create agreed commissions/financial entries and audit in a transaction.
-- [ ] Payroll/manual-expense/finance services with source traceability, payment state, currency handling and business validation.
-- [ ] Real attendance/manual-entry API; replace local NFC simulation with JWT-user/tag validation, server time, atomic transitions and duplicate protection as described in docs/NFC_ATTENDANCE_PLAN.md.
-- [ ] Notifications and BullMQ workers for planned follow-up/daily work; system queue currently has no business processors.
-- [ ] S3-compatible file service and authorized upload/download flow; only FileAsset metadata exists.
-- [ ] Backend Smart Paste service behind a replaceable contract; no AI provider is selected/integrated in current code.
+- [x] مصادقة حقيقية: JWT access + opaque refresh + HttpOnly cookies + CSRF + rate limiting + `authVersion`.
+- [x] أدوار OWNER/MANAGER/EMPLOYEE مع حُرّاس خادم وعزل صفوف على مستوى الاستعلام.
+- [x] إدارة الحسابات والمديرين والفريق وصلاحيات المراجعة المستقلة.
+- [x] العملاء وجهات الاتصال والملاك مع سياسات خصوصية.
+- [x] العقارات: CRUD، P/A codes، مراجعة، طلب تعديلات، إعادة إرسال، Trash OWNER، صور خاصة.
+- [x] الصفقات والعمولات وتأكيد الصرف داخل معاملات ذرية.
+- [x] المالية: دفتر موحد، مصاريف يدوية، ملخصات KWD، صرف عمولات idempotent.
+- [x] تحويل EGP→KWD التلقائي مع حفظ سعر تاريخي ثابت وBackfill preview/apply محمي.
+- [x] المتابعات والمواعيد والتذكيرات والإشراف.
+- [x] الإشعارات داخل التطبيق + Web Push اختياري + سجل نظام OWNER.
+- [x] تخزين صور محلي خاص مع فحص بايتات وإعادة ترميز وإزالة metadata.
+- [x] **27 migration** متعقبة، و**100 ملف spec**، وبناء/typecheck/lint ناجح.
 
-## 3. Connect current UI without redesigning it
+## 1. قبل VPS (9 مهام)
 
-- [ ] Replace per-page sample stores with API clients and agreed contracts. Ensure properties/clients/deals/finance/dashboard views reflect shared persistent data.
-- [ ] Connect approval, settings and payroll preview actions to real authorized operations; do not treat existing success feedback as persistence.
-- [ ] Implement the attendance export already represented by a button; currently it only shows a toast.
-- [ ] Preserve background form recovery while distinguishing draft recovery from successful server saves. Review retention/personal data in generic draft notes and storage-failure behavior.
-- [ ] Verify mobile/keyboard interactions and property/client multi-type review flows with browser tests after API integration.
+### 1.1 حماية اختبارات Backend من قاعدة غير الاختبار
 
-## 4. Production security and configuration
+- [ ] إضافة تحقق `SELECT current_database()` داخل `resetDatabase` ورفض أي اسم غير `arkan_crm_api_test` قبل `TRUNCATE`.
+- [ ] رفض `TEST_DATABASE_URL` إذا كان اسم القاعدة لا يطابق الاسم المسموح.
+- [ ] إضافة اختبار يثبت أن الحارس يمنع `arkan_crm`.
 
-Evidence: current auth/session implementation, environment templates, Docker and CORS configuration.
+**الملف:** `apps/backend/test/support/test-app.ts`.
 
-- [ ] Review production session transport: tokens currently reside in JavaScript-readable sessionStorage; HttpOnly/Secure cookie design and associated CSRF protections are not implemented.
-- [ ] Add login abuse/rate-limit controls and review refresh-token lifecycle cleanup/reuse handling; current rotation has no token-family revocation or absolute session-age limit.
-- [ ] Define real per-record business authorization; client route guards/sample ownership are insufficient.
-- [ ] Correct the frontend .env.example mismatch and replace/review development secret examples. JWT_REFRESH_SECRET is present but unused.
-- [ ] Remove or explicitly gate hardcoded development CORS/allowed origins for deployment; review PostgreSQL port exposure and default Compose credentials.
-- [ ] Review Docker environment-file exclusions beyond .env/.env.local, backend image dependency footprint and runtime secret delivery.
-- [ ] Decide company timezone/work hours and payroll-period normalization before real attendance/payroll; mock late threshold uses device time.
+### 1.2 مسار إنتاجي لإنشاء أول OWNER
 
-## 5. Verification and deployment
+- [ ] إنشاء `create-owner.cjs` آمن (بريد + كلمة مرور + `--apply --confirm`) أو توسيع `promote-owner` لإنشاء MANAGER أولي.
+- [ ] منع seed في production (موجود) وتوثيق مسار أول OWNER في runbook.
+- [ ] اختبار العملية على قاعدة فارغة ثم تسجيل دخول OWNER.
 
-- [ ] Add real PostgreSQL integration tests for auth rotation/concurrency, migrations and SQL constraints; current Jest suite uses doubles.
-- [ ] Add business API tests as those services are implemented, plus frontend login/role/form-recovery and wizard E2E coverage.
-- [ ] Validate NFC return/refresh behavior in browser and on the intended physical device; existing script tests pure mock logic only.
-- [ ] Establish production hosting, runtime networking, TLS/domain, migration process and CI/CD; no complete deployment is configured.
-- [ ] Set up and verify database/file backups and restore procedures, monitoring and production load tests before promising capacity.
+**الحالة الحالية:** seed ينشئ MANAGER/EMPLOYEE فقط، و`promote-owner.cjs` يرقّي MANAGER موجودًا فقط.
 
-## Explicitly deferred product scope
+### 1.3 الحضور والانصراف
 
-- [ ] Reports and marketing remain coming-soon pages per docs/02_MVP_SCOPE.md; implement only when that phase is requested.
+- [ ] تنفيذ حضور خادمي حقيقي (API + `AttendanceRecord` + AuditLog + صلاحيات + منع تكرار) **أو** إزالة المسارات من التنقل نهائيًا حتى التنفيذ.
+- [ ] إزالة/عزل مكوّنات mock غير المستخدمة.
+- [ ] اختبارات backend + browser للحضور.
+
+**الحالة الحالية:** `/manager/attendance` و`/employee/attendance` Coming Soon، ولا API حضور، وبعض مكوّنات mock ما زالت في `features/`.
+
+### 1.4 Docker إنتاجي آمن وقاعدة غير مكشوفة
+
+- [ ] عدم نشر PostgreSQL على `0.0.0.0:5433` في الإنتاج؛ ربطه بشبكة داخلية فقط.
+- [ ] كلمة مرور من secret/env غير متتبعة، وعدم استخدام بيانات Compose التطويرية.
+- [ ] Compose إنتاجي يضم frontend/backend/proxy/healthchecks/restart policy.
+- [ ] فصل شبكات DB/Redis عن الواجهة العامة.
+
+**الملف الحالي:** `docker-compose.yml` مخصص للتطوير ويكشف 5433 ببيانات افتراضية.
+
+### 1.5 بناء Frontend للمصادقة وAPI وCSP
+
+- [ ] تمرير `NEXT_PUBLIC_API_URL` إلزاميًا في بناء الإنتاج (لا default localhost).
+- [ ] تمرير `NEXT_PUBLIC_AUTH_MODE=cookie` أو `dual` بما يطابق الخادم.
+- [ ] اختيار `CSP_MODE` بوعي (`report-only` مؤقتًا أو `enforce` بعد المراجعة).
+- [ ] التحقق من الحزمة الناتجة وعدم وجود عنوان localhost أو legacy افتراضي.
+
+**الملف:** `docker/frontend.Dockerfile` و`apps/frontend/lib/auth-mode.ts` و`lib/csp.ts`.
+
+### 1.6 تخزين دائم لصور العقارات
+
+- [ ] وضع `STORAGE_ROOT` على volume دائم (أو storage خارجي).
+- [ ] نسخ احتياطي دوري واختبار استعادة للصور.
+- [ ] التأكد من بقاء الصور بعد إعادة نشر الحاوية.
+
+**الحالة الحالية:** `StorageService` يكتب على filesystem محلي، والافتراضي `%USERPROFILE%\.arkan-crm\storage`.
+
+### 1.7 HTTPS وReverse Proxy وإعدادات الأمان
+
+- [ ] TLS/HTTPS + domain + reverse proxy (Nginx/Caddy/Traefik).
+- [ ] HSTS وSecurity headers المناسبة للـproxy.
+- [ ] ضبط `TRUST_PROXY` على عناوين الـproxy فقط، وليس `true/*`.
+- [ ] التأكد من `COOKIE_SECURE=true` و`FRONTEND_ORIGIN` النهائي.
+
+### 1.8 النسخ الاحتياطي والاستعادة والمراقبة
+
+- [ ] Backup دوري لقاعدة البيانات + الصور + الأسرار (بشكل منفصل).
+- [ ] اختبار Restore فعلي على قاعدة disposable.
+- [ ] Monitoring/alerting أساسي + قنوات تنبيه.
+- [ ] خطة retention وتوثيق runbook.
+
+### 1.9 الاختبارات النهائية من المتصفح
+
+- [ ] Login cookie + CSRF + refresh + logout.
+- [ ] أدوار OWNER/MANAGER/EMPLOYEE وعدم وجود 401/403 loops.
+- [ ] رفع/عرض الصور الخاصة وسياسة الرؤية.
+- [ ] الإشعارات وService Worker/Web Push.
+- [ ] الصفقات + المالية + تحويل EGP→KWD + unresolved warning.
+- [ ] Trash/restore/review flow.
+
+## 2. تحويل العملات (3 بنود)
+
+### 2.1 قاعدة جديدة وفارغة
+
+- [ ] بعد `db:deploy` على قاعدة جديدة، تحقق أن **كل الـ27 migration** مطبقة، بما فيها `20261122120000_finance_fx_reporting`.
+- [ ] لا Backfill مطلوب لقاعدة فارغة؛ لا توجد حركات EGP قديمة.
+
+### 2.2 قاعدة `arkan_crm` القديمة
+
+- [ ] Migration رقم 27 **لم يُطبّق** على `arkan_crm` وقت التقرير.
+- [ ] قبل التطبيق: موافقة صريحة + نسخة احتياطية متحققة + `prisma migrate status`.
+- [ ] مسارات المالية على القاعدة القديمة تفشل مغلقة حتى التطبيق.
+- [ ] لا تطبّق migration أو Backfill تلقائيًا.
+
+### 2.3 الحركة القديمة EGP
+
+- [ ] توجد حركة EGP واحدة بقيمة `500.000` بتاريخ `2026-11-13` في `arkan_crm` القديمة.
+- [ ] معاينة القراءة فقط أظهرت سعر `0.0057918` ومعادلًا متوقعًا `2.896` د.ك.
+- [ ] لا تُحوّل هذه الحركة إلا بعد موافقة ونسخة احتياطية، وعبر Backfill منفصل.
+- [ ] `finance:fx:backfill:test` محصور حاليًا بـ`arkan_crm_api_test`؛ أي Backfill حقيقي يحتاج تعديل الحارس بعد المراجعة.
+
+> **مهم:** هذه البنود لا تنطبق على جهاز جديد بقاعدة فارغة. الجهاز الجديد يطبّق الـ27 migrations فقط.
+
+## 3. تحسينات مؤجلة (8 مهام)
+
+### 3.1 Finance غير المحدود
+
+- [ ] تجميع ملخصات Finance في SQL (`groupBy`/`SUM` أو endpoint ملخص) بدل قراءة كل الحركات في Node لكل صفحة.
+
+### 3.2 تحميل الصفقات والخيارات
+
+- [ ] إضافة pagination/إحصاءات خادمية للصفقات.
+- [ ] إزالة العملاء من `/deals/options` والاعتماد على `/deals/client-options`.
+- [ ] إضافة فلتر `propertyId` لربط صفقة العقار دون مسح كل الصفقات.
+
+### 3.3 البحث والتوصيات
+
+- [ ] وضع حد/ترتيب خادمي لـ`recommendationCandidates`، أو إرجاع أفضل المرشحين فقط.
+- [ ] مراجعة كفاءة البحث والفلترة مع نمو البيانات.
+
+### 3.4 تنظيم الخدمات والمكونات
+
+- [ ] تقسيم `properties.service.ts` و`followups.service.ts` عند أول تعديل وظيفي.
+- [ ] استخراج المكونات المشتركة بين manager/employee.
+- [ ] تحسين وصولية بطاقة الإشعار، وحذف المكونات/الوحدات الميتة.
+
+### 3.5 الاختبارات المتقطعة
+
+- [ ] تثبيت الفشل العابر في `owner-manager-employee-hierarchy.spec.ts` (login cookie 500 مرة واحدة).
+- [ ] تسجيل الاستجابة/stack عند الفشل.
+
+### 3.6 CI وE2E وcoverage
+
+- [ ] GitHub Actions يشغّل `check` + `test` + `build`.
+- [ ] E2E/Playwright لمسارات المصادقة والصور والمالية.
+- [ ] Coverage thresholds مناسبة.
+
+### 3.7 الاعتماديات وCSP والمراقبة المتقدمة
+
+- [ ] خطة ترقية Prisma 7 لمعالجة تحذيرات `deepmerge-ts` بدل `npm audit fix --force`.
+- [ ] تفعيل CSP `enforce` بعد مراقبة `report-only`.
+- [ ] Request IDs + structured logging + metrics.
+
+### 3.8 المميزات غير المكتملة
+
+- [ ] التقارير والتسويق (Coming Soon).
+- [ ] واجهة/API الرواتب (`PayrollModule` فارغ).
+- [ ] S3-compatible storage بدل filesystem محلي.
+- [ ] Smart Paste خادمي/AI بدل regex فقط.
+- [ ] أي تكاملات بريد/SMS/مدفوعات عند الحاجة.
+
+## Explicitly Deferred
+
+- Reports and marketing remain Coming Soon حتى طلب صريح.
+- لا تبدأ توسعات Rate Limiting أو تغييرات Prisma schema أو CSP enforcement جديدة خارج البنود أعلاه دون طلب.
+- لا تمسح أي مهمة قديمة قبل التحقق من الكود الحالي.
+
+## Verification Notes
+
+- هذا الملف لا يعدو كونه خطة؛ الكود هو المرجع.
+- أي مهمة تلمس قاعدة بيانات حقيقية تحتاج موافقة صريحة ونسخة احتياطية.
+- أي تغيير في الصلاحيات/المصادقة/الماليات/الصور يحتاج مراجعة أمنية واختبارات.
+- راجع `PROJECT_CONTEXT.md` للتفاصيل، و`docs/reports/` للتقارير الحديثة.

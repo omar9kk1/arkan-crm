@@ -1,317 +1,533 @@
 # Arkan Real Estate CRM — Project Context
 
-Reviewed against repository files on **2026-10-02**. Source paths below are relative to the repository root. This describes implementation, not production readiness. Live databases, private environment values, deployment accounts and customer data were not inspected.
+آخر مراجعة للكود: **2026-12-10**، قبل commit تحديث التوثيق. الفرع: `main`.
+
+هذا الملف يصف **حالة الكود الفعلي** في المستودع، وليس خطة مستقبلية ولا ادعاء جاهزية إنتاجية. لا يحتوي أي أسرار أو قيم بيئة حقيقية. عند التعارض بين هذا الملف وتقرير قديم، فالكود الحالي هو المرجع.
 
 ## Project Overview
 
-Arkan Real Estate CRM (أركان الخليج العقارية) is an Arabic RTL workspace for a real estate company's managers and employees. Its intended workflow connects owners, property listings, clients and requests, follow-ups, deals, commissions, payroll/expenses and attendance.
+Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL لإدارة أعمال شركة عقارية. يربط:
 
-Managers oversee company operations; employees enter properties/client requests and manage daily follow-ups and attendance. Most business workflows are currently frontend demonstrations inside a real application with a working authentication foundation.
+- الملاك والعقارات والعمولات.
+- العملاء والطلبات والاهتمامات العقارية.
+- المراجعات والموافقات وطلبات التعديل.
+- الصفقات والعمولات والدفتر المالي.
+- المتابعات اليومية والتنبيهات وسجل النظام.
+- الحضور والانصراف — **غير منفّذ خادميًا بعد**.
+
+الأدوار الأساسية:
+
+- **OWNER:** أعلى سلطة، المالية، إدارة الحسابات والمديرين، سلة المحذوفات، سجل النظام.
+- **MANAGER:** إدارة فريقه وعقاراته وعملائه وصفقاته ضمن نطاق الفريق.
+- **EMPLOYEE:** عقاراته وعملاؤه ومتابعاته وطلباته فقط.
 
 ## Current Project Status
 
-**Implemented foundation:** npm workspaces; separate Next.js/NestJS applications; shared contracts; Prisma schema and two migrations; development seed; real login/refresh/logout/current-user API; password hashing, JWT/role guards and transactional auth audit records; HTTP/environment validation; health checks; Redis/BullMQ system queue; manager/employee UI shells and navigation.
+### منفّذ ومختبر
 
-**Partially completed:** business lists, filters, drawers and form interactions use mock data. Most final records exist only in React state and disappear after remount/refresh. Important forms recover temporary input from browser storage. Smart Paste uses keyword parsers. Employee attendance persists locally; manager attendance combines it with samples. Application Dockerfiles exist, but current Compose starts only data services.
+- Monorepo عبر npm workspaces: `apps/frontend`, `apps/backend`, `packages/shared`.
+- مصادقة حقيقية: JWT access + opaque refresh، HttpOnly cookies + CSRF في وضع cookie، تدوير refresh، `authVersion` لإبطال الجلسات، rate limiting.
+- صلاحيات خادمية `OWNER/MANAGER/EMPLOYEE` مع عزل صفوف على مستوى الاستعلام، وليس على مستوى الواجهة فقط.
+- إدارة حسابات المديرين والموظفين، تعيين الفريق، نقل الموظف، وصلاحيات مراجعة مستقلة لكل مدير.
+- العملاء والملاك وجهات الاتصال مع سياسات خصوصية وعزل بين الفرق.
+- العقارات: إنشاء، تعديل، مراجعة، طلب تعديلات، إعادة إرسال، رموز P/A، سلة محذوفات OWNER، صور خاصة.
+- الصفقات والعمولات: إنشاء صفقة ذريًا، عمولات موظف العقار/العميل، تأكيد صرف العمولة، وحركات دفتر مالي مرتبطة.
+- المالية: دفتر موحد، ملخصات KWD، مصاريف يدوية، وصرف عمولات idempotent.
+- تحويل EGP→KWD التلقائي للمصاريف اليدوية مع حفظ سعر تاريخي ثابت.
+- المتابعات: مواضيع متابعة دائمة، تاريخ، إعادة جدولة، تذكيرات، وإشراف مدير/مالك.
+- الإشعارات داخل التطبيق، Web Push اختياري، وسجل نظام OWNER مبني على `AuditLog`.
+- لوحات المدير والموظف تعتمد على بيانات حقيقية في معظم بطاقاتها.
+- تخزين صور محلي خاص مع إعادة ترميز وإزالة metadata وفحص بايتات.
+- **27 migration** متعقبة، و**100 ملف spec** في الخادم، وبناء/typecheck/lint ناجح.
 
-**Not implemented:** real business CRUD, notifications/jobs, S3 storage and AI parsing. Backend modules `users`, `employees`, `clients`, `owners`, `properties`, `deals`, `commissions`, `payroll`, `finance`, `attendance`, `followups`, `notifications`, `files`, and `smart-paste` are empty `@Module({})` scaffolds. Reports/marketing are coming-soon screens. Production deployment and cross-device business synchronization are not established.
+### منفّذ لكنه يحتاج إعدادًا أو تفعيلًا
+
+- **Finance FX:** الكود والترحيل والاختبارات موجودة، لكن migration رقم 27 لم يُطبّق على قاعدة `arkan_crm` الحقيقية وقت التقرير، والحركة القديمة EGP تحتاج Backfill منفصلًا.
+- **Web Push:** الكود موجود، لكنه يحتاج مفاتيح VAPID وHTTPS واشتراك متصفح.
+- **CSP:** خط إنتاج التجزئة والتحقق موجود، والوضع المحلي `report-only`؛ لم يُفعّل `enforce` على التطبيق الفعلي.
+- **الصور:** التخزين الحالي على filesystem محلي عبر `STORAGE_ROOT`؛ يحتاج volume دائمًا ونسخًا احتياطيًا على VPS.
+- **Cookie auth:** الوضع المحلي الحالي `cookie`، لكن الإنتاج يحتاج HTTPS و`COOKIE_SECURE=true` وإعدادًا متطابقًا بين الواجهة والخادم.
+- **Docker:** توجد Dockerfiles، لكن Compose الحالي يشغّل PostgreSQL وRedis فقط، وليس تطبيقًا إنتاجيًا كاملًا.
+
+### غير منفّذ
+
+- حضور وانصراف خادمي حقيقي؛ الواجهات الحالية Coming Soon وتوجد مكوّنات mock غير موصولة.
+- إنشاء رواتب من الواجهة/الخادم؛ `PayrollModule` ما زال هيكلًا فارغًا، رغم أن دفتر المالية يعرف مصدر `PAYROLL`.
+- تقارير وتسويق؛ الصفحتان Coming Soon.
+- تخزين S3-compatible، رفع ملفات عام، أو Smart Paste بالذكاء الاصطناعي.
+- إنشاء أول OWNER في الإنتاج: seed معطّل في production، و`promote-owner` يرقّي MANAGER موجودًا فقط.
+- CI، E2E، coverage gates، ومراقبة/قياس إنتاجي.
+- بريد/SMS/مدفوعات/تكاملات خارجية.
+
+### تحسين مؤجل
+
+- ملخصات Finance تقرأ كل الصفوف في كل صفحة.
+- تحميل كل الصفقات وخيارات المعالج بلا حدود.
+- `recommendationCandidates` بلا حد.
+- خدمات ومكوّنات كبيرة تحتاج تقسيمًا عند أول تعديل وظيفي.
+- اختبار هيكلي ظهر فيه فشل عابر مرة واحدة.
+- تحذيرات اعتماديات Prisma CLI.
 
 ## Tech Stack
 
-Resolved versions below are from package-lock.json, not manifest ranges.
-
-| Layer          | Implementation                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| Runtime        | Node.js >=22; Dockerfiles use node:22-bookworm-slim                                      |
-| Frontend       | Next.js 16.3.4 App Router, React 19.2.8, TypeScript 5.9.3                                |
-| Backend        | NestJS core 11.2.3, Express platform                                                     |
-| Database       | PostgreSQL; Compose postgres:16, patch not pinned                                        |
-| ORM            | Prisma CLI/client 6.19.3                                                                 |
-| Queue          | BullMQ 5.81.4, Nest BullMQ 11.0.5; redis:7-alpine image                                  |
-| Authentication | Nest JWT, HS256 access tokens, opaque refresh tokens; Node crypto scrypt/SHA-256         |
-| Validation     | Joi 18.2.8, class-validator 0.14.4, class-transformer 0.5.1                              |
-| Styling        | CSS Modules/shared tokens, IBM Plex Sans Arabic via Google Fonts; Tahoma/Arial fallback  |
-| Tests          | Jest 30.5.1, ts-jest 29.4.12, Supertest 7.2.2; custom Node assertion scripts             |
-| Tooling        | ESLint 9.39.5, Prettier 3.9.6, concurrently 9.2.4                                        |
-| Storage/API/AI | PostgreSQL foundation, browser storage mocks, JSON auth/health API; no S3/AI integration |
-| Hosting        | No production provider/domain established in repository configuration                    |
+| الطبقة | الحالة الفعلية |
+|---|---|
+| Runtime | Node.js `>=22`؛ تم التحقق محليًا بـ `24.16.0`؛ Dockerfiles تستخدم `node:22-bookworm-slim` |
+| Frontend | Next.js `16.4.5` App Router، React `19.2.8`، TypeScript `5.9.3` |
+| Backend | NestJS core/common `11.2.3`، platform-express `11.2.8` |
+| Database | PostgreSQL `16` عبر Compose، Prisma `6.19.3` |
+| Queue | Redis `7-alpine`، BullMQ `5.x` |
+| Auth | JWT HS256 + opaque refresh + scrypt؛ HttpOnly cookies + CSRF في cookie mode |
+| Validation | Joi `18.x`، class-validator `0.14.x`، class-transformer `0.5.x` |
+| Styling | CSS Modules، تصميم Astra-glass عربي RTL، IBM Plex Sans Arabic |
+| Tests | Jest `30.x`، Supertest `7.x`، 100 ملف spec |
+| Storage | Filesystem محلي خاص، قابل للاستبدال بـ S3 لاحقًا |
+| Hosting | لا مزوّد إنتاج أو domain/TLS/CI/CD مثبت في المستودع |
 
 ## Architecture
 
 ### Frontend
 
-`app` defines routes/layouts; `features` contains domain UI, mock data and helpers; `components/ui` and `components/layout` provide reusable controls/shells. `lib/api-client.ts` is currently consumed only by authentication: public API base URL, Bearer headers, no-store fetch, 10-second timeout and response unwrapping. No business Next.js server-action/API implementation was found.
+- `apps/frontend/app`: routes/layouts، مع حماية `RequireRole` على مستوى التنقل.
+- `apps/frontend/features`: ميزات manager/employee، نماذج، موديلات، ودرجات.
+- `apps/frontend/components`: عناصر مشتركة، overlays، تنقل.
+- `apps/frontend/lib/api`: عملاء API مركزيون، ومنهم `authorized.ts`.
+- `apps/frontend/lib/drafts`: استعادة نماذج مؤقتة في المتصفح.
+- `apps/frontend/lib/csp.ts` و`scripts/csp-*`: سياسة CSP وتجزئة/manifest.
+- `apps/frontend/styles`: tokens وCSS عام.
 
-Root layout supplies Arabic RTL and AuthProvider. RequireRole protects workspace navigation in the browser; it is not server-side authorization for sensitive data. UI uses soft beige/gold glass styling, white transparent controls, architectural backgrounds, thin scrollbars and responsive navigation. Mobile form controls have a minimum 16px rule.
+الواجهة تستخدم:
 
-### Backend and database
+- `authorizedRequest` مع cookies + CSRF في cookie mode.
+- `401` فقط يعيد محاولة refresh واحدة؛ `403` لا يُعامَل كخروج.
+- Server guards هي المرجع، و`RequireRole` مجرد حماية تنقل.
 
-AppModule registers config, Prisma, auth, health, jobs and empty domain modules. Controllers coordinate HTTP; AuthService contains current real transaction logic. Global DTO validation rejects extra fields and transforms input. Success is `{ data: ... }`; errors are `{ error: { statusCode, message, path } }`. Unexpected errors use a generic client message; server logs can contain stacks.
+### Backend
 
-PrismaService manages PostgreSQL access. Shared contracts do not export Prisma Client to the frontend. Auth session changes and audit records are transactional. Business schema relationships exist before their services.
+- NestJS modules/controllers/services لكل مجال.
+- `JwtAuthGuard` + `RolesGuard` + CSRF guard + Throttler.
+- `ValidationPipe` مع `whitelist` و`forbidNonWhitelisted`.
+- استجابة ناجحة `{ data: ... }`، وخطأ `{ error: { statusCode, message, path } }`.
+- لا يوجد `/api` prefix.
+- الخادم يستمع على `0.0.0.0`.
+- Prisma هو مصدر العلاقات، مع CHECK constraints للثوابت التي لا يعبر عنها Prisma.
 
-### Authentication flow
+### Authentication Flow
 
-Login normalizes email, checks scrypt password hash/active status, and rechecks account state in a transaction. Backend issues HS256 JWT claims sub/role/sid and an opaque random refresh token; only the SHA-256 refresh hash is stored. Frontend calls `/auth/me`, then stores tokens/user in sessionStorage under `arkan.auth.v1`.
+- تسجيل الدخول يتحقق من كلمة المرور scrypt وحالة الحساب داخل معاملة.
+- Access token HS256 قصير العمر؛ refresh token عشوائي opaque ويُخزن hash فقط.
+- وضع cookie الحالي: access/refresh في HttpOnly cookies، وCSRF double-submit.
+- `GET /auth/me` يستعيد الجلسة؛ `401` يفعّل refresh واحدًا.
+- تغيير الدور/التعطيل يرفع `authVersion` ويُبطل الجلسات القديمة.
+- `403` قد يكون CSRF أو صلاحية، وليس انتهاء جلسة.
 
-Route/reload restoration calls `/auth/me`; a 401 triggers one refresh attempt. Concurrent restoration consumers share a pending promise. Refresh conditionally consumes the old record and creates replacement tokens/session; the old access token also fails because its session is revoked. Access TTL defaults to 900 seconds; refresh lifetime is seven days from issuance/rotation, with no absolute session-age limit.
+### Authorization and Data Scoping
 
-Every protected backend request verifies algorithm/issuer/audience and reads the stored session/current active user and role. Logout clears browser state and revokes the supplied session; network failure may leave the server session valid. Non-auth restoration network failures preserve tokens and show retry.
+- **OWNER:** كل العقارات غير المحذوفة، كل العملاء/جهات الاتصال، المالية، سلة المحذوفات، سجل النظام، إدارة الحسابات والمديرين.
+- **MANAGER:** العقارات المنشورة شركة-wide + عقاراته + مراجعات فريقه الحالي؛ العملاء/جهات الاتصال ضمن فريقه؛ الصفقات؛ لا مالية/سلة/سجل نظام؛ لا يراجع طلبه الخاص.
+- **EMPLOYEE:** العقارات المنشورة + عقاراته PENDING/REJECTED؛ عملاؤه/المسؤول عنهم؛ متابعاته؛ لا صفقات/مالية/إدارة.
+- نقل الموظف يغيّر نطاق الرؤية والمراجعة فورًا.
+- الصفوف المخفية تُرجع **404** بدل **403** حيث يلزم منع تسريب الوجود.
+- صلاحيات مراجعة العقار لكل مدير مستقلة: `PROPERTY_APPROVE` و`PROPERTY_REJECT`.
 
-### Authorization and API structure
+### API Surface
 
-Global JWT guard requires authentication unless @Public is supplied. RolesGuard applies @Roles metadata where present. Current production controllers are auth/health only; business permissions and ownership policies are not implemented.
+لا يوجد `/api` prefix. أهم المجموعات:
 
-| Method/path        | Access / behavior                                           |
-| ------------------ | ----------------------------------------------------------- |
-| GET /health        | Public liveness                                             |
-| GET /health/ready  | Public PostgreSQL/Redis checks; 503 on failure/timeout      |
-| POST /auth/login   | Credentials input; token pair and expiry                    |
-| POST /auth/refresh | Public route requiring valid refresh token in JSON          |
-| POST /auth/logout  | Public route accepting refresh token; idempotent revocation |
-| GET /auth/me       | Bearer JWT; current user ID/role                            |
-
-No /api prefix is configured. Nest listens on all interfaces. CORS combines configured origins with hardcoded localhost/LAN development origins. FileAsset is metadata only; FilesModule has no upload/download implementation.
+| المجموعة | المسار | الوصول |
+|---|---|---|
+| Health | `/health`, `/health/ready` | عام |
+| Auth | `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/csrf`, `/auth/me` | حسب المسار |
+| Employees | `/employees`, `/employees/:id`, `/employees/:id/properties` | OWNER/MANAGER، والكتابة OWNER |
+| Managers | `/managers`, `/managers/:id/permissions` | OWNER |
+| Clients | `/clients`, `/clients/stats`, `/clients/:id` | مُقيّد بالملكية |
+| Client Reviews | `/client-reviews` | EMPLOYEE submit، MANAGER/OWNER decide |
+| Contacts | `/contacts` | مُقيّد بالملكية |
+| Properties | `/properties`, `/properties/:id`, الصور، المراجعة، Trash | حسب الصلاحية |
+| Deals | `/deals`, `/deals/options`, `/deals/client-options` | OWNER/MANAGER |
+| Finance | `/finance`, `/finance/options`, المصاريف، صرف العمولة | OWNER فقط |
+| Follow-ups | `/follow-ups`, إشراف المدير، التذكيرات | حسب النطاق |
+| Notifications | `/notifications`, `/notifications/system-log` | المستخدم نفسه؛ سجل النظام OWNER |
+| Push | `/push/config`, `/push/subscriptions`, `/push/test` | OWNER/MANAGER |
+| Users | `/users/me/notification-preferences` | OWNER/MANAGER |
+| Dashboard | `/dashboard/manager` | OWNER/MANAGER |
 
 ## Project Structure
 
-| Path                                    | Responsibility                                     |
-| --------------------------------------- | -------------------------------------------------- |
-| apps/frontend/app                       | Routes/layouts                                     |
-| apps/frontend/features                  | Domain UI, mocks, auth session, parsers            |
-| apps/frontend/components                | Shared controls, overlays, navigation              |
-| apps/frontend/lib/drafts                | Scoped recovery/debounce/sanitization              |
-| apps/frontend/lib/area-governorate.ts   | District/governorate/block helpers                 |
-| apps/frontend/lib/kuwait-districts.json | Imported district/block-count reference            |
-| apps/frontend/styles and public         | Tokens, CSS, static assets                         |
-| apps/backend/src/auth, common, config   | Auth/security, HTTP/environment infrastructure     |
-| apps/backend/src/prisma, health, jobs   | Database lifecycle, probes, system queue           |
-| apps/backend/src/domain folders         | Business scaffolds listed above                    |
-| apps/backend/prisma                     | Schema, migrations, seed                           |
-| apps/backend/test                       | Jest auth/environment/health tests                 |
-| packages/shared/src                     | Role enum, auth contracts, API response types      |
-| scripts                                 | Draft/NFC checks                                   |
-| docker and docker-compose.yml           | Image recipes and local data-service orchestration |
-| prototype                               | Visual reference, not production application code  |
-| docs                                    | Original decisions/scope and focused notes         |
+| المسار | المسؤولية |
+|---|---|
+| `apps/frontend/app` | Routes/layouts |
+| `apps/frontend/features` | ميزات manager/employee، نماذج، موديلات |
+| `apps/frontend/components` | عناصر مشتركة وتنقل |
+| `apps/frontend/lib/api` | عملاء API والعقود |
+| `apps/frontend/lib/drafts` | استعادة النماذج المؤقتة |
+| `apps/frontend/lib/csp.ts` و`scripts/csp-*` | CSP |
+| `apps/backend/src/auth`, `common`, `config` | المصادقة والأمان والتحقق |
+| `apps/backend/src/prisma`, `health`, `jobs` | Prisma، الصحة، Redis queue |
+| `apps/backend/src/*` | وحدات المجال (بعضها منفّذ وبعضها placeholder) |
+| `apps/backend/prisma` | schema، migrations، seed، promote-owner |
+| `apps/backend/test` | 100 ملف spec |
+| `packages/shared` | عقود مشتركة وأنواع الأدوار |
+| `scripts` | أدوات تطوير وفحص draft/NFC |
+| `docker` و`docker-compose.yml` | صور تطبيق وخدمات بيانات محلية |
+| `docs/reports` | تقارير التنفيذ والتدقيق والتسليم |
 
 ## Database
 
-PostgreSQL schema has 18 UUID-key models:
+### الحجم الحالي
 
-| Models                  | Responsibility / relationships                                                 |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| User, RefreshToken      | Unique email, active role, many hashed sessions                                |
-| EmployeeProfile         | Optional one-to-one user profile through unique userId; salary/phone/hire date |
-| Client, Owner           | Creator/responsible employee; indexed non-unique phone; owner properties       |
-| Property                | Unique reference, required owner, optional creator, listing/status/price       |
-| PropertyAssignment      | Unique property + employee + purpose                                           |
-| PropertyApprovalRequest | Property, requester/reviewer, approval state                                   |
-| FollowUp                | Employee and exactly one client/owner/property target                          |
-| Deal                    | Property/client/recorder, optional property/client employees, price/commission |
-| Commission              | Deal/employee/creator, commission role, amount/payment state                   |
-| PayrollEntry            | Unique employee + period, creator, salary/deductions/bonus/net                 |
-| ManualExpense           | Free-text type, amount/currency, creator, optional property                    |
-| FinanceMovement         | Unified income/expense and typed source relationship                           |
-| AttendanceRecord        | Unique employee + date, status/check-in/out                                    |
-| Notification            | Recipient, optional business links, read timestamp                             |
-| AuditLog                | Actor/action/entity, optional before/after JSON                                |
-| FileAsset               | Unique object key, bucket, MIME/size, uploader, optional property              |
+- **33 model**.
+- **18 enum**.
+- **27 migration**.
 
-Money uses Decimal(14,2), with currency on monetary records; EmployeeProfile baseSalary has no currency field. DealType supports SALE/RENT only. PropertyStatus includes PENDING, AVAILABLE, REJECTED, SOLD, RENTED, ARCHIVED. Payroll period/attendance date are date columns; company timezone/period normalization is unfinished.
+### مجموعات النماذج
 
-SQL CHECK `FollowUp_exactly_one_target` requires exactly one target. `FinanceMovement_source_matches_relation` matches sourceType/sourceId to the appropriate relation. Manual expenses require EXPENSE; the explicit manualExpense relation is optional but must match sourceId if supplied. Most history/business foreign keys restrict deletion; user refresh tokens and notifications cascade.
+| المجموعة | النماذج |
+|---|---|
+| الهوية والجلسات | `User`, `RefreshToken`, `PushSubscription`, `EmployeeProfile`, `ManagerCapability` |
+| CRM والعقارات | `Client`, `Owner`, `Contact`, `Property`, `PropertyCodeSequence`, `PropertyTombstone`, `PropertyFloor`, `RequestedProperty`, `ClientPropertyInterest`, `PropertyRevision`, `ClientReviewRequest`, `PropertyAssignment`, `PropertyApprovalRequest`, `PropertyRegistrant` |
+| المتابعات | `FollowUp`, `FollowUpSubject`, `FollowUpEntry`, `FollowUpReminder`, `Setting` |
+| الصفقات والمالية | `Deal`, `Commission`, `PayrollEntry`, `ManualExpense`, `FinanceMovement` |
+| التشغيل | `AttendanceRecord`, `Notification`, `AuditLog`, `FileAsset` |
 
-Migrations: `20260907000000_initial` establishes schema/CHECK constraints; `20260907100000_mvp_schema_refinements` adds property/client/owner fields, creator/commission metadata, manual expenses and source links. The latter refuses existing Commission, PayrollEntry or FinanceMovement rows: a reviewed staged backfill is required, not record deletion.
+### دقة المبالغ
 
-Seed creates two development users (one per role) and an employee profile transactionally. It refuses production mode, preserves existing accounts/passwords, and rejects incompatible existing roles. It builds/reuses the backend password helper. Credentials are intentionally not reproduced here.
+- `Deal.price`, `Deal.companyCommission`, `Commission.amount`, `PayrollEntry.*`, `ManualExpense.amount`, `FinanceMovement.amount`, `FinanceMovement.reportingAmount`: `Decimal(15,3)` — ثلاثة منازل كويتية.
+- `FinanceMovement.fxRate`: `Decimal(24,12)`.
+- `Property.sizeSqm`, `RequestedProperty.budgetMin/Max`, `EmployeeProfile.baseSalary`: `Decimal(14,2)` — بيانات legacy/غير مرتبطة بدفتر KWD.
+- التطبيق يستخدم `Prisma.Decimal` أو integer fils (`bigint`) ولا يستخدم حسابات float للماليات.
 
-Current schema does not represent frontend exchange listings, multi-type request bundles, structured floors, budget ranges or NFC tag fields. Approve domain mapping/migrations before integrating them.
+### Finance FX
+
+- `FinanceMovement` يحفظ: المبلغ الأصلي والعملة، `reportingAmount` بالدينار، `fxStatus` (`NOT_REQUIRED` / `CONVERTED` / `UNRESOLVED`)، `fxRate`، `fxRateDate`، `fxProvider`.
+- التحويل التلقائي للمصروفات EGP فقط حاليًا.
+- مصدر السعر: Frankfurter v2 عبر HTTPS مع host مثبت ورفض redirects ومهلة 8 ثوانٍ.
+- السعر يُجلب بتاريخ الحركة، ويُرفض المستقبل، ويُقبل أحدث سعر سابق ضمن 7 أيام كحد أقصى.
+- التحويل يتم خارج معاملة قاعدة البيانات؛ تعطّل المزود يفشل مغلقًا دون حفظ المصروف.
+- السعر والمبلغ المحفوظان ثابتان ولا يُعاد حسابهما لاحقًا.
+- ملخصات Finance بالدينار فقط وتعتمد `reportingAmount`؛ الصفوف `UNRESOLVED` تُستبعد وتُعدّ في `unresolvedCount` وتظهر تحذيرًا.
+- بطاقة الحركة تعرض المبلغ الأصلي؛ التفاصيل تعرض المعادل وسعر الصرف وتاريخه والمزود.
+
+### Migrations وبيانات جديدة/قديمة
+
+- كل الـ27 migration موجودة في `apps/backend/prisma/migrations`.
+- أحدث migration: `20261122120000_finance_fx_reporting`.
+- **قاعدة جديدة وفارغة:** `prisma migrate deploy` يطبّق الـ27، ومنها FX. لا Backfill مطلوب.
+- **قاعدة `arkan_crm` القديمة:** migration رقم 27 لم يُطبّق وقت التقرير. الحركة القديمة EGP تحتاج Backfill منفصلًا بعد موافقة ونسخة احتياطية. لا تُطبّق تلقائيًا.
+- سكربت FX Backfill:
+  - `finance:fx:preview` للقراءة فقط.
+  - `finance:fx:backfill:test` محصور حاليًا بقاعدة `arkan_crm_api_test`.
+
+### Seed وأول OWNER
+
+- `db:seed` ينشئ حسابي MANAGER وEMPLOYEE تجريبيين فقط، وليس OWNER.
+- `apps/backend/prisma/promote-owner.cjs` يرقّي MANAGER نشطًا موجودًا إلى OWNER.
+- الترقيـة:
+  - Dry-run افتراضيًا.
+  - تتطلب `--apply --confirm`.
+  - ترفض وجود OWNER مسبقًا أو تعدد المديرين دون `--email`.
+  - ترفع `authVersion` وتُبطل الجلسات داخل معاملة.
+- **لا يوجد مسار إنتاجي مدعوم لإنشاء أول OWNER**؛ seed معطّل في production، والترقية تحتاج MANAGER موجودًا. هذه مهمة مفتوحة قبل VPS.
+
+### فجوات المخطط/الميزات
+
+- `AttendanceRecord` model موجود، لكن لا يوجد API حضور.
+- `PayrollModule` و`CommissionsModule` و`OwnersModule` و`SmartPasteModule` ما زالت وحدات placeholder، رغم وجود منطق مالي للعمولات والرواتب داخل deals/finance.
+- التقارير والتسويق لا يملكان backend.
+- لا S3 ولا AI parser خادمي.
 
 ## User Roles and Permissions
 
-| Role            | Current interface                                                                                                                                                   | Boundaries                                                                                             |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| MANAGER         | Dashboard, properties/approval previews, deals, clients/owners, employees/assignments, finance, attendance, notifications, settings, reports/marketing placeholders | Redirected away from employee-only UI; mock actions do not administer real accounts/records            |
-| EMPLOYEE        | Daily dashboard, properties, client requests, follow-ups, notifications, self-attendance/NFC                                                                        | Redirected away from manager UI; no deal-recording/finance page; sample ownership is not authorization |
-| Unauthenticated | Login and public health/auth entrypoints                                                                                                                            | Workspace redirects to login; private backend routes reject missing JWT                                |
+| الدور | الواجهات الحالية | الحدود |
+|---|---|---|
+| OWNER | كل لوحات الإدارة، المالية، الموظفون/المديرون، المراجعات، سلة المحذوفات، سجل النظام | أعلى سلطة؛ لا يُنشئ أول OWNER من الواجهة |
+| MANAGER | لوحة المدير، العقارات، العملاء، الصفقات، الموظفون (قراءة)، المتابعات، الإشعارات، الإعدادات الجزئية | فريقـه فقط؛ لا مالية/سلة/سجل نظام؛ لا يراجع طلبه |
+| EMPLOYEE | لوحة الموظف، العقارات، العملاء، المتابعات، الإشعارات | عقاراته/عملاؤه/متابعاته؛ لا صفقات/مالية/إدارة |
+| Unauthenticated | Login وhealth فقط | بقية المسارات ترفض غياب الجلسة |
 
-There is no additional admin role. Manager-only deals and assignment-for-focus semantics are MVP requirements in docs/02_MVP_SCOPE.md, not enforced business API policies yet. UI settings do not alter server permissions.
+- `RolesGuard` هو الحارس، لكن الخدمات تعيد فرض النطاق أيضًا.
+- الواجهة ليست سلطة أمان.
+- تغيير الدور/التعطيل/النقل يُبطل الجلسات أو يغيّر النطاق فورًا.
 
 ## Main Features
 
-| Routes / feature                                | Current behavior                                                                                                                            |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| /manager, /employee                             | Sample dashboard metrics/feeds                                                                                                              |
-| /manager/properties, /employee/properties       | Search/grouping/details, shared intake; manager additions display approved, employee additions pending; approvals are previews; local lists |
-| /manager/clients, /employee/clients             | Clients/owners or employee clients, search/details, new/existing-client request wizard; local changes                                       |
-| /manager/deals                                  | Local deal wizard, manual commissions, local property sold/rented state; payroll samples/preview form                                       |
-| /manager/employees                              | Sample metrics/assignments; local employee addition/mock credential card, no User/EmployeeProfile creation                                  |
-| /manager/finance                                | Dedicated sample sources, filters/details, manual expense with free-text type/KWD/EGP; not a live projection of other pages                 |
-| /employee/followups                             | Local creation, results, completion/rescheduling; no persistent reminders                                                                   |
-| /manager/attendance, /employee/attendance       | Manager samples/manual state plus locally stored employee attendance; export is toast only                                                  |
-| /manager/notifications, /employee/notifications | Samples/local read actions; no delivery service                                                                                             |
-| /manager/settings                               | Preview controls/save feedback, not persisted policies                                                                                      |
-| /manager/reports, /manager/marketing            | Coming-soon screens                                                                                                                         |
-| /employee/attendance/nfc                        | Mock tag scan                                                                                                                               |
+| الميزة/المسار | الحالة الفعلية |
+|---|---|
+| `/manager`, `/employee` | لوحات ببيانات حقيقية في معظم البطاقات؛ بعض الأقسام لا تزال تلخيصية/فارغة |
+| `/manager/properties`, `/employee/properties` | CRUD حقيقي، صور، رموز P/A، مراجعة، طلب تعديلات، سلة محذوفات OWNER |
+| `/manager/clients`, `/employee/clients` | عملاء/جهات اتصال حقيقية، طلبات واهتمامات، مراجعات EMPLOYEE→MANAGER/OWNER |
+| `/manager/deals` | صفقات حقيقية، عمولات، دفتر مالي، صرف عمولة |
+| `/manager/finance` | دفتر مالي حقيقي OWNER-only، مصاريف يدوية، تحويل EGP→KWD، ملخصات KWD |
+| `/manager/employees`, `/manager/employees/...` | إدارة حسابات/فريق/صلاحيات، مقاييس حقيقية |
+| `/manager/followups`, `/employee/followups` | متابعات حقيقية، تاريخ، إشراف، تذكيرات |
+| `/manager/notifications`, `/employee/notifications` | إشعارات حقيقية؛ سجل النظام OWNER |
+| `/manager/settings` | تفضيلات إشعارات وPush حقيقية؛ أقسام أخرى معاينة |
+| `/manager/attendance`, `/employee/attendance` | Coming Soon؛ لا API حضور |
+| `/manager/reports`, `/manager/marketing`, `/employee/marketing`, `/employee/settings` | Coming Soon |
+| Web Push | حقيقي اختياري عند ضبط VAPID + HTTPS |
+| Smart Paste | Regex/keyword في الواجهة فقط، ليس AI |
 
-### Forms and Smart Paste
+## Property Lifecycle and Privacy
 
-Property steps: owner, offer types, analysis/editing, review/send. Client steps: identity, request types, analysis/editing, review/save. Existing people use searchable selection. Property bundles allow multiple sale/rent/exchange types; client bundles allow buyer/renter/exchanger types. Client interest may link a sample property, contain a new request, or both.
+- الموظف ينشئ عقارًا بحالة `PENDING` ورمز P مؤقت.
+- المدير/المالك يراجع حسب hierarchy والصلاحيات.
+- عند الموافقة يُخصص رمز A رسمي ويصبح `AVAILABLE`.
+- المدير/المالك قد ينشئ عقارًا رسميًا مباشرًا.
+- الرفض/طلب التعديل لا ينشئ مالكًا رسميًا.
+- إعادة الإرسال تحافظ على دورة الحياة.
+- سلة المحذوفات soft-delete + tombstone؛ الاستعادة OWNER، والحذف النهائي OWNER فقط.
+- المالك/جهة الاتصال المقترحة تصبح رسمية فقط عبر دورة الموافقة.
+- رؤية العقار تختلف حسب الدور والفريق والحالة.
+- صور العقار تُقرأ بنفس سياسة رؤية التفاصيل؛ لا تُكشف المسارات أو المفاتيح.
 
-Analysis reveals editable fields in the same stage and scrolls to them. `parsePropertyMessage` in property components and `parseRequest` in the client-request model are synchronous keyword/regex helpers, not AI. They cover limited locations/numbers/exchange phrases. Missing values require manual completion; some legacy parsed fields are hidden by current editors.
+## Property Images and Storage
 
-Floor editors use floor name/free-text contents; legacy roomsOrFloor/portion data remains. Desired-client budget uses from/to. Property editor choices include قسيمة/فيلا, but parsers can return older types. District helpers map governorates and generate blocks 1..count from imported Excel counts; duplicate rows use maximum count. These are not independently verified official block IDs.
+- `FilesService` يقبل JPEG/PNG/WebP فقط بفحص magic bytes.
+- الحد الأقصى 5MB.
+- يعيد ترميز الصورة ويزيل metadata.
+- `StorageService` يخزن تحت `STORAGE_ROOT` أو `%USERPROFILE%\.arkan-crm\storage` افتراضيًا.
+- المفاتيح server-generated، وليست اسم الملف الأصلي.
+- القراءة عبر `/properties/:id/image` محمية بسياسة رؤية العقار.
+- `FileAsset` يحمل metadata؛ لا تُعاد المسارات للمتصفح.
+- للإنتاج: `STORAGE_ROOT` على volume دائم + Backup/Restore + اختبار استعادة.
 
-### Background form recovery
+## Finance Rules
 
-lib/drafts scopes keys by user/role/route/form, restores in effects, debounces 500ms, and flushes on page hide/visibility change/unmount. localStorage is primary, sessionStorage fallback. Recursive key filtering excludes password/token/secret/credential fields, not sensitive content typed into generic notes.
+- الصفقة والعمولات وحركات الدفتر تُكتب في معاملة واحدة.
+- `FinanceMovement` يمنع التكرار عبر `@@unique([sourceType, sourceId])`.
+- العمولة المعلقة لا تُخصم من صافي الخارج حتى تأكيد الصرف.
+- تأكيد الصرف idempotent، ويُحدّث نفس الحركة ولا ينشئ أخرى.
+- المصروف اليدوي idempotent عبر `requestId`.
+- مبالغ KWD بثلاثة منازل، وEGP الأصلي محفوظ، والمعادل KWD محفوظ.
+- لا حساب أسعار صرف جديدة لحركة قديمة.
+- `UNRESOLVED` لا تُحسب صفرًا؛ تُستبعد وتُبلّغ.
+- لا Cache لأسعار FX حاليًا؛ كل مصروف EGP يستدعي المزوّد.
+- Frankfurter أسعار مرجعية وليست أسعار سوق لحظية.
 
-Important property/client/deal/employee/follow-up/expense/manual-attendance forms use recovery, including open state/steps where wired. No draft-management buttons. Success clears form data; cancel generally retains it; property modal X clears its draft. Browser-close recovery may require login again because auth uses sessionStorage. Recovery does not preserve final in-memory business records.
+## Notifications and System Log
 
-## Important Business Rules
+- إشعارات داخل التطبيق لكل مستخدم، مع `eventKey` فريد لمنع التكرار.
+- إشعارات العقارات/العملاء/المتابعات تُكتب داخل معاملات العمليات نفسها.
+- Web Push اختياري مع allowlist لمضيفي Push ومنع IPs الخاصة (SSRF).
+- سجل النظام OWNER-only، مبني على `AuditLog`، للقراءة فقط، ولا يعرض JSON خامًا.
+- لا بريد/SMS/WhatsApp.
 
-- Auth requires active users, non-revoked sessions, matching roles, single-use refresh and transactional audit/session writes.
-- Property mock requires owner identity, analysis, area/type, nonnegative numbers, positive sale/rent price, exchange target area/type, complete added floors/custom fields.
-- Client mock requires identity/type/interest, valid linked sample property, analysis for new requests, complete floors, nonnegative budgets and upper >= lower budget when both are supplied.
-- Deal mock requires available sample property, known client/employees, positive price, nonnegative commissions and date. It updates only its local store.
-- Finance uses integer thousandths, three decimals for KWD/two for EGP and separate currency totals. Database money has two decimals; resolve before persistence.
-- NFC mock checks sample tag/email ownership. First daily action checks in, second checks out, then completed; device-local time after 09:15 is late. This is not final server policy.
+## Forms, Drafts and Smart Paste
+
+- Property/Client wizards متعددة الخطوات، مع تحرير/تحليل/مراجعة.
+- `lib/drafts` يحفظ مؤقتًا في localStorage/sessionStorage، مع debounce وفلترة مفاتيح حساسة.
+- Drafts ليست سجلًا دائمًا ولا نسخة احتياطية.
+- Smart Paste الحالي regex/keyword helpers، وليس AI.
+- بعض الحقول القديمة/الأنواع قد تختلف بين parser وeditor.
 
 ## Environment Variables
 
-Sources: backend src/config/environment.ts and frontend lib/api-client.ts. Never document live values.
+لا تُوثّق القيم، فقط الأسماء. الملفات المحلية: `apps/backend/.env` و`apps/frontend/.env.local`.
 
-| Variable                | Required/optional and purpose                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| NODE_ENV                | Optional backend; defaults development; development/test/production; seed refuses production |
-| PORT                    | Optional backend, default 4000; frontend container separately sets 3000                      |
-| FRONTEND_ORIGIN         | Required backend; comma-separated exact HTTP(S) origins                                      |
-| DATABASE_URL            | Required backend/Prisma PostgreSQL URI                                                       |
-| REDIS_HOST              | Required backend Redis hostname                                                              |
-| REDIS_PORT              | Optional backend, default 6379                                                               |
-| JWT_ACCESS_SECRET       | Required >=32 characters; generate independently, never reuse example text                   |
-| JWT_ACCESS_TTL_SECONDS  | Optional integer 60..3600, default 900                                                       |
-| JWT_ISSUER              | Required JWT issuer identifier                                                               |
-| JWT_AUDIENCE            | Required JWT audience identifier                                                             |
-| NEXT_PUBLIC_API_URL     | Required for browser auth calls; browser-reachable origin, fixed at production build         |
-| JWT_REFRESH_SECRET      | Present in backend example but unused; refresh tokens are opaque                             |
-| NEXT_TELEMETRY_DISABLED | Optional Next tooling flag set by frontend image build                                       |
-| HOSTNAME                | Frontend standalone container binding setting                                                |
+### Backend
 
-Compose supplies POSTGRES_USER, POSTGRES_PASSWORD and POSTGRES_DB for database initialization; these are container settings, not Joi variables. Values are intentionally omitted.
+- `NODE_ENV`, `PORT`, `FRONTEND_ORIGIN`
+- `DATABASE_URL`
+- `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` (اختياري)
+- `JWT_ACCESS_SECRET` (إلزامي، ≥32 حرفًا، يُولّد محليًا)
+- `JWT_ACCESS_TTL_SECONDS` (اختياري)
+- `JWT_ISSUER`, `JWT_AUDIENCE`
+- `AUTH_COOKIE_MODE` (`legacy` / `dual` / `cookie`)
+- `COOKIE_SECURE`
+- `STORAGE_ROOT` (اختياري)
+- `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (اختيارية)
+- `RATE_LIMIT_*` (اختيارية)
+- `TRUST_PROXY` (اختياري)
+- `FOLLOWUP_*` (اختيارية لجدولة المتابعات)
 
-Local files: apps/backend/.env and apps/frontend/.env.local. Replace backend example secrets. Use frontend **.env.local.example**: frontend .env.example currently contains only a misplaced backend CORS setting and cannot configure login. Current code consumes no S3/AI variables.
+### Frontend
+
+- `NEXT_PUBLIC_API_URL`
+- `NEXT_PUBLIC_AUTH_MODE`
+- `CSP_MODE` (`off` / `report-only` / `enforce`)
+
+الوضع المحلي الحالي: `AUTH_COOKIE_MODE=cookie`، `NEXT_PUBLIC_AUTH_MODE=cookie`، `CSP_MODE=report-only`، ومنافذ 3001/4001/5433/6379.
 
 ## Local Development
 
-See [README.md](README.md) for exact commands. Requires Git/repository access, Node.js >=22/npm, Docker Compose and available ports 3000/4000/5432/6379.
-
-Clone, create environments, set fresh secret/matching origins/database values, install locked dependencies, generate Prisma, build shared, start data services, wait for readiness, deploy migrations, seed development accounts and start applications. Login: http://localhost:3000/login.
-
-Shared exports compiled dist; rebuild after changes. Prisma commands read backend .env within its workspace. Check database target and migration preconditions before migration/seed.
+- راجع `README.md` للأوامر التفصيلية.
+- Node.js `>=22`، npm، Docker Compose.
+- الواجهة: `http://localhost:3001`.
+- الخادم: `http://localhost:4001`.
+- PostgreSQL: `localhost:5433`.
+- Redis: `localhost:6379`.
+- قاعدة التطوير: `arkan_crm`.
+- قاعدة الاختبار: `arkan_crm_api_test` فقط.
+- `npm run db:generate` ثم `npm run build -w @arkan/shared` قبل التشغيل.
+- `npm run dev` يشغّل backend process manager ثم frontend.
+- يمكن تشغيلهما منفصلين: `npm run backend:start` و`npm run dev:frontend`.
+- لا تشغّل `db:seed` تلقائيًا؛ افحص `seed.cjs` أولًا.
+- لا توجّه `TEST_DATABASE_URL` إلى `arkan_crm`.
+- `resetDatabase` في الاختبارات لا يزال بلا حارس اسم قاعدة مستقل؛ تحقق يدويًا قبل الاختبارات.
 
 ## Build and Production
 
-Root build compiles shared, backend, frontend. Generate Prisma first. Backend start executes node dist/main.js; frontend start executes next start. Runtime backend environment and a public API URL at frontend build are required.
-
-Dockerfiles build from repository root. Frontend uses Next standalone with a separate runtime stage. Backend runs non-root but retains build dependencies. Neither image automatically migrates/seeds. Current Compose has no frontend/backend/migration services. Existing build recipes do not prove production deployment.
+- `npm run build` يبني shared ثم backend ثم frontend.
+- بناء الواجهة يشغّل `next build` ثم `scripts/csp-hashes.mjs`.
+- `npm run csp:verify -w @arkan/frontend` بعد البناء الإنتاجي.
+- `npm run csp:preview -w @arkan/frontend` لمعاينة enforce محلية مع إيقاف dev frontend.
+- Dockerfiles: `docker/backend.Dockerfile` و`docker/frontend.Dockerfile`.
+- Compose الحالي يشغّل PostgreSQL وRedis فقط.
+- لا توجد خدمة frontend/backend/migration/proxy إنتاجية في Compose.
+- لا توجد TLS/HSTS/Reverse Proxy/Backups/CI/CD مضبوطة في المستودع.
+- راجع `TODO.md` لقائمة ما قبل VPS.
 
 ## Testing
 
-| Command                                   | Scope                                                                                                                                                 |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| npm.cmd test                              | Jest/Supertest auth with Prisma double, hashing, roles on test routes, JWT, refresh/reuse/concurrency logic, logout, environment and mocked readiness |
-| node scripts/test-form-drafts.cjs         | Hook harness for recovery, debounce/flush, sensitive-key exclusion, isolation, cleanup/fallback/migration                                             |
-| node scripts/test-nfc-attendance.cjs      | Pure mock transitions, tag mismatch, date/late status, safe return routing                                                                            |
-| npm.cmd run typecheck                     | Shared build/workspace typechecks                                                                                                                     |
-| npm.cmd run lint                          | ESLint apps/packages                                                                                                                                  |
-| npm.cmd run db:validate -w @arkan/backend | Prisma schema validation                                                                                                                              |
-| npm.cmd run format:check                  | Repository Prettier check                                                                                                                             |
+| الأمر | النطاق |
+|---|---|
+| `npm run test -w @arkan/backend` | كل اختبارات الخادم؛ تحتاج `TEST_DATABASE_URL` |
+| `npm run test -w @arkan/backend -- finance.spec.ts ...` | اختبارات مركزة |
+| `npm run typecheck` | typecheck لكل workspaces |
+| `npm run lint` | ESLint |
+| `npm run check` | typecheck + lint |
+| `npm run build` | بناء كامل |
+| `npm run db:validate -w @arkan/backend` | Prisma validate |
+| `npm run csp:test -w @arkan/frontend` | اختبارات CSP |
+| `node scripts/test-form-drafts.cjs` | draft harness |
+| `node scripts/test-nfc-attendance.cjs` | NFC mock logic |
 
-No browser E2E framework, real PostgreSQL integration suite, load tests, physical NFC tests, parser regression suite or business API tests were found. Test doubles/harnesses do not establish browser correctness or database concurrency. User capacity cannot be inferred from source.
+- 100 ملف spec في `apps/backend/test`.
+- اختبارات التكامل تستخدم PostgreSQL حقيقية مع `TEST_DATABASE_URL`.
+- لا E2E/Playwright/Cypress، ولا CI، ولا coverage thresholds.
+- اختبار الهيكل ظهر فيه فشل عابر مرة واحدة؛ يحتاج تثبيتًا.
+- `resetDatabase` يفرّغ أي قاعدة موصولة دون التحقق من اسمها — خطر HIGH.
 
 ## Security
 
-- Salted scrypt/timing-safe verification; hashed refresh tokens; verified JWT algorithm/issuer/audience.
-- Global DTO whitelist; login/refresh responses disable caching.
-- sessionStorage tokens are JavaScript-readable, not HttpOnly cookies. Production session/XSS/CSRF design needs review.
-- No rate limiting, password recovery, MFA, token-family revocation, all-device logout or refresh cleanup.
-- Browser attendance/drafts/sample ownership are not security controls. Notes may contain personal data; drafts have no retention expiry.
-- CORS includes hardcoded development origins. PostgreSQL Compose port is not loopback-restricted; Redis is. Compose uses development credentials.
-- Git ignores real .env variants. Docker ignore excludes .env/.env.local specifically; other environment filenames need review before builds.
-- Never place secrets in NEXT_PUBLIC variables, logs, docs or commits. Sample flows are not secure customer-data storage.
+### نقاط قوة مؤكدة
+
+- HttpOnly cookies + CSRF double-submit + Origin/Fetch-Metadata في cookie flow.
+- `authVersion` يبطل الجلسات بعد تغيير الدور/التعطيل.
+- Rate limiting على login/refresh/global/upload/push، مع Redis اختياري.
+- عزل صفوف على مستوى الاستعلام، و404 للصفوف المخفية.
+- رفع الصور: 5MB، magic bytes، re-encode، إزالة metadata، تخزين خاص، وقراءة بنفس سياسة العقار.
+- Web Push SSRF allowlist + فحص DNS/IP.
+- لا أسرار متتبعة في Git حسب الفحص الحالي.
+- `npm audit` يظهر تحذيرات high في أدوات Prisma CLI؛ تحتاج خطة ترقية.
+
+### مخاطر نشر
+
+- `docker-compose.yml` يكشف PostgreSQL على `5433` ويستخدم بيانات تطوير افتراضية.
+- بناء الواجهة الإنتاجي لا يضبط `NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_AUTH_MODE`/`CSP_MODE` كـ ARGs إلزامية.
+- لا volume دائم لصور العقارات.
+- لا TLS/Reverse Proxy/HSTS/TRUST_PROXY موثق.
+- لا مسار إنتاجي لأول OWNER.
+- `resetDatabase` بلا حارس اسم قاعدة.
+- لا Backup/Restore/Monitoring إنتاجي.
 
 ## Known Issues
 
-1. Most final business records vanish after reload; independent page stores do not synchronize property/deal/finance/client changes.
-2. Frontend exchange/multiple types, floors, budgets and NFC tags exceed schema capabilities.
-3. Mock KWD precision conflicts with two-decimal database money.
-4. Parser coverage/normalization varies between property/client paths; legacy fields/types differ from editors.
-5. Attendance relies on editable browser storage/device time with no cross-device sync/concurrent locking. Login captures sample identity metadata; manager manual records remain component state.
-6. Approval/settings/export/payroll feedback is not proof of server persistence or actual outputs.
-7. Seed preserves existing passwords; second migration blocks non-empty financial tables pending backfill.
-8. Frontend environment templates differ; backend example secrets need replacement.
-9. Deployment, backup/restore, monitoring and production load capacity are undefined/unverified.
+1. الحضور غير منفّذ خادميًا؛ الواجهات Coming Soon ومكوّنات mock غير موصولة.
+2. `resetDatabase` يفرّغ أي قاعدة دون التحقق من `current_database()`.
+3. PostgreSQL مكشوف ببيانات تطوير افتراضية في Compose.
+4. بناء الواجهة لا يضبط auth/CSP/API الإنتاجية افتراضيًا.
+5. صور العقارات على filesystem محلي بلا volume دائم في النشر.
+6. لا HTTPS/Reverse Proxy/Backups/Monitoring موثق.
+7. لا مسار إنتاجي لإنشاء أول OWNER.
+8. ملخصات Finance تقرأ كل الصفوف لكل صفحة.
+9. الصفقات والخيارات والتوصيات تُحمّل بلا حدود في بعض المسارات.
+10. خدمات/مكونات كبيرة ترفع مخاطر التغيير.
+11. فشل اختبار هيكلي عابر غير مثبت السبب.
+12. لا CI/E2E/coverage gates.
+13. تحذيرات اعتماديات Prisma CLI.
+14. التقارير/التسويق/الرواتب/S3/AI غير مكتملة.
+15. Finance FX على قاعدة `arkan_crm` القديمة يحتاج migration + Backfill منفصلين.
 
 ## Important Technical Decisions
 
-Original stack/clean-code docs specify separate Next UI/Nest API, domain modules, shared DTOs without Prisma leakage, and small reusable components for maintainable MVP development. Prisma is the relationship source of truth; SQL CHECK constraints cover invariants Prisma cannot express. FinanceMovement centralizes traceable sources. Restrictive relationships protect history; important domain writes/audits are intended to be transactional, with auth currently demonstrating this.
-
-Prototype HTML is a visual reference rather than production code. The documents do not establish comparative reasons for PostgreSQL versus alternatives, JWT versus alternatives, or a hosting provider; do not invent them. S3/backend parsing are planned boundaries only.
+- Server guards وسياسات الصفوف هي سلطة الأمان.
+- Prisma هو مصدر العلاقات؛ CHECK constraints للثوابت.
+- `FinanceMovement` مركز الدفتر المالي مع منع تكرار على مستوى DB.
+- الماليات `Decimal`/integer fils، لا float.
+- سعر الصرف التاريخي immutable، والملخصات KWD فقط.
+- دورة حياة العقار P/A والمراجعة مقصودة ولا تُختصر.
+- خصوصية المالك/جهة الاتصال والصور تتبع نفس سياسة رؤية العقار.
+- Cookie + CSRF هو الاتجاه الآمن؛ legacy/dual موجودة للتوافق.
+- لا migrations تدميرية ولا حذف بيانات لتجاوز فشل migration.
+- الحضور/التقارير/التسويق لا تُوصف كجاهزة.
 
 ## Things That Must Not Be Changed Without Review
 
-- Auth session format/rotation, guards, hashing and shared contracts.
-- Schema/migrations, CHECK constraints, restrictive relations, money precision/history; never delete data to bypass a migration error.
-- Draft scopes, stored step IDs, close/cleanup behavior and sensitive-key filtering.
-- Mock/real boundaries: no silent API writes from local previews.
-- RTL navigation, glass styling, responsive behavior and intake steps.
-- Environment/CORS, Docker networking, secrets and external calls.
+- صيغة الجلسات/التدوير/الحُرّاس/الـ hash وCSRF.
+- Schema/migrations/CHECK constraints/`Decimal(15,3)`/سجل FX.
+- دورة حياة العقار، P/A، المراجعات، proposedOwner، Trash.
+- سياسات رؤية العقارات/العملاء/جهات الاتصال/الصور.
+- حدود mock/real: لا كتابة API صامتة من معاينات.
+- RTL/glass/ responsive/خطوات intake.
+- `.env`/CORS/Docker/الشبكات/الأسرار/الاستدعاءات الخارجية.
+- اختبارات قاعدة البيانات: لا تشغيل على `arkan_crm`.
 
 ## External Services
 
-| Service               | Integration/state                                                     |
-| --------------------- | --------------------------------------------------------------------- |
-| PostgreSQL            | Prisma datasource/service and local Compose                           |
-| Redis                 | Backend BullMQ system queue/readiness                                 |
-| Google Fonts          | Browser CSS import in frontend styles/globals.css with fallback fonts |
-| S3-compatible storage | Planned; FileAsset metadata only; FilesModule empty                   |
-| AI parser             | Planned; SmartPasteModule empty; local regex mocks only               |
+| الخدمة | الحالة |
+|---|---|
+| PostgreSQL | Prisma + Compose محلي |
+| Redis | BullMQ + readiness + rate limiting اختياري |
+| Frankfurter | EGP→KWD reference rates، host مثبت، HTTPS |
+| Google Fonts | IBM Plex Sans Arabic مع fallback |
+| Web Push | VAPID + allowlist SSRF عند الإعداد |
+| S3 | غير منفّذ |
+| AI/Smart Paste | غير منفّذ خادميًا؛ regex فقط |
+| Email/SMS/WhatsApp/Payments | غير منفّذ |
 
-No real email/SMS/WhatsApp/payment/marketing provider integration was found. GitHub hosts source, not the application. Dependency/build network downloads are not business integrations.
+GitHub يستضيف الكود فقط، وليس قاعدة البيانات أو الصور أو الأسرار.
 
 ## Deployment
 
-Local topology: Next 3000, Nest 4000, PostgreSQL 5432, Redis loopback 6379. Named volumes retain data. Compose down preserves volumes; deleting volumes destroys data and requires explicit approval.
+- Local topology: Next `3001`، Nest `4001`، PostgreSQL `5433`، Redis `6379`.
+- Compose الحالي: PostgreSQL + Redis فقط.
+- لا provider/domain/TLS/CI/CD/Reverse Proxy/Backups إنتاجية.
+- قاعدة جديدة: طبّق كل الـ27 migrations.
+- قاعدة `arkan_crm` القديمة: migration 27 وBackfill منفصلان.
+- VPS غير جاهز قبل `TODO.md` — قسم «قبل VPS».
 
-No hosting provider, managed database, bucket, domain/DNS/TLS, CI/CD workflow, reverse proxy, production Compose topology or proven deployment runbook was found. README documents existing build/start/migration mechanisms; full production deployment requires reviewed infrastructure decisions.
+## Current Data Flows
 
-## Current Data Flow Examples
-
-1. **Real login:** form -> session.signIn -> API client -> POST /auth/login -> password/active-user checks -> PostgreSQL refresh-hash + audit transaction -> tokens -> GET /auth/me -> guard reads session/user -> sessionStorage -> role workspace.
-2. **Real refresh:** route/reload -> expired-access 401 -> POST /auth/refresh -> consume old record/create replacement + audit -> new tokens -> /auth/me -> restored UI. Non-auth network failures retain tokens/show retry.
-3. **Mock property:** owner/offers -> message -> parsePropertyMessage -> editable fields -> validation -> toProperty -> local page list -> clear draft. No business API/database call.
-4. **Mock client:** identity/types -> linked sample property and/or message -> parseRequest -> edits -> saveBundle -> local client list -> clear draft. No server client/request record.
-5. **Mock NFC:** employee route with assigned-demo-tag query -> role/session/mock identity -> tag/email check -> registerAttendance -> localStorage/update event -> history/result. Same-origin manager merges records with samples. No hardware API/attendance endpoint.
+1. **Login:** form → API → `/auth/login` → scrypt + active + session/audit transaction → cookies/CSRF أو legacy tokens → `/auth/me` → role workspace.
+2. **Property:** employee/manager form → multipart/JSON → validation + image sanitize → Prisma transaction → P/A lifecycle → review notification/audit → visibility-scoped read.
+3. **Client review:** employee proposal → `ClientReviewRequest` → manager/owner decision in transaction → materialize/approve → notification/audit.
+4. **Deal/Finance:** deal create transaction → Deal + Commission rows + FinanceMovement(s) + audit; payout claim → movement update + notification.
+5. **Finance FX:** manual EGP expense → provider quote outside transaction → Decimal conversion → persist original + reporting + rate/date/provider → KWD summaries; unresolved legacy rows flagged.
+6. **Follow-up:** canonical data sync → subject → entry/reschedule → notification/reminder → supervision/history.
+7. **Attendance:** Coming Soon، لا data flow خادمي.
+8. **Reports/Marketing:** Coming Soon.
 
 ## Next Recommended Tasks
 
-See [TODO.md](TODO.md): reconcile domain/UI contracts, implement authorized business services/API clients, then transactional finance, real attendance/jobs/storage/parser, production hardening/deployment and integration/E2E/load verification. Reports/marketing remain deferred.
+راجع `TODO.md` بالتفصيل. الأولوية الحالية:
+
+1. حماية اختبارات DB من `arkan_crm`.
+2. مسار إنتاجي لأول OWNER.
+3. إخفاء/تنفيذ الحضور.
+4. Docker إنتاجي آمن + DB غير مكشوف.
+5. بناء Frontend صحيح (API/auth/CSP).
+6. تخزين صور دائم.
+7. HTTPS/Reverse Proxy/Backups/Monitoring.
+8. اختبارات متصفح نهائية.
+9. إن لزم استخدام قاعدة `arkan_crm` القديمة: migration 27 + Backfill بعد موافقة/نسخة احتياطية.
 
 ## AI Agent Handoff Instructions
 
-- Read this file first; inspect relevant existing code before changing it.
-- Preserve architecture unless explicitly approved; do not rewrite working features unnecessarily.
-- Keep work scoped and conserve tokens; inspect large prototype HTML only when needed.
-- Never expose secrets or delete database data without explicit approval.
-- Explain major architecture changes first; backend/database/auth/API work requires explicit scope.
-- Preserve mock boundaries and distinguish local feedback from real server success.
-- Run relevant tests, explain results/untested areas, and update docs after significant changes.
-- Do not commit/push unless requested. A private repository is not secret storage.
+- اقرأ `AGENTS.md` ثم هذا الملف، ثم افحص الكود ذا الصلة.
+- لا تفترض أن تقريرًا قديمًا يطابق الكود؛ تحقق من الملفات الحالية.
+- حافظ على العمارة والتصميم والصلاحيات والخصوصية.
+- لا تكشف أسرارًا، ولا تلمس `.env` أو قاعدة `arkan_crm` دون موافقة.
+- لا تشغّل migration/seed/reset/backfill على قاعدة حقيقية دون طلب صريح.
+- استخدم `arkan_crm_api_test` فقط لاختبارات التكامل.
+- حدّث `TODO.md`/`PROJECT_CONTEXT.md` عند تغيير سلوك جوهري.
+- لا تدفع إلى Git دون طلب.
 
 ## Verification and Uncertainty
 
-Evidence: source, lockfile, config, schema/migrations, tests and reference docs. Review results are in README. No application code, environments, databases or Docker configuration were changed.
-
-Unknown: running/deployed services, applied migrations, customer data, real credentials, hosting/DNS/accounts, backup health, browser visual correctness, physical NFC behavior and production performance. These require environment-specific verification, not assumptions from source.
+- المصدر: الكود، `package.json`، Prisma schema/migrations، الاختبارات، وDocker/CSP config.
+- لم يتم فحص قاعدة إنتاج حية أو بيانات عملاء أو أسرار أو خدمات منشورة.
+- جاهزية VPS غير مؤكدة؛ راجع `TODO.md` والتقارير الحديثة:
+  - `docs/reports/arkan-code-quality-architecture-audit.md`
+  - `docs/reports/finance-automatic-fx-conversion.md`
+  - `docs/reports/arkan-second-computer-handover.md`
