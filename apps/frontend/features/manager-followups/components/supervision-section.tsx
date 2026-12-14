@@ -204,6 +204,13 @@ export function SupervisionSection({
     }
   }, []);
 
+  // Initial load, and a reload whenever the debounced search, tab, status or
+  // responsible-employee filter changes. This is the same pattern as
+  // FollowUpsBoard; without it the section stays at loading=true forever.
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   // Host-shell refresh counter → reload the feed.
   const loadEmployeeOptions = useCallback(
     async (append = false) => {
