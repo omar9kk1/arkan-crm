@@ -88,6 +88,24 @@ export const environmentSchema = Joi.object({
   PUSH_VAPID_PUBLIC_KEY: Joi.string().optional().allow(''),
   PUSH_VAPID_PRIVATE_KEY: Joi.string().optional().allow(''),
   PUSH_VAPID_SUBJECT: Joi.string().optional().allow(''),
+  // Finance FX historical reconciliation background worker. Disabled by
+  // default: real databases must be explicitly enabled after review.
+  FINANCE_FX_WORKER_ENABLED: Joi.boolean().default(false),
+  FINANCE_FX_WORKER_INTERVAL_SECONDS: Joi.number()
+    .integer()
+    .min(30)
+    .max(86400)
+    .default(300),
+  FINANCE_FX_WORKER_STARTUP_DELAY_SECONDS: Joi.number()
+    .integer()
+    .min(0)
+    .max(3600)
+    .default(10),
+  FINANCE_FX_WORKER_BATCH_SIZE: Joi.number()
+    .integer()
+    .min(1)
+    .max(50)
+    .default(5),
   // Employee follow-ups scheduling (task §4/§7) — centralized, optional,
   // validated hours/minutes. Defaults live in `followup-schedule.ts` and match
   // the product requirement exactly (property 72/96/120h, client 120/144/168h,

@@ -73,6 +73,10 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 - `AUTH_COOKIE_MODE=cookie` هو الوضع المحلي الحالي. يجب أن يطابق `NEXT_PUBLIC_AUTH_MODE` في الواجهة.
 - `COOKIE_SECURE=false` مسموح محليًا على HTTP فقط. الإنتاج يحتاج HTTPS و`true`.
 - `STORAGE_ROOT` اختياري لتحديد مكان صور العقارات. الافتراضي `%USERPROFILE%\.arkan-crm\storage`.
+- `FINANCE_FX_WORKER_ENABLED` اختياري، افتراضي `false`. تم تفعيله محليًا على `arkan_crm` بتاريخ `2026-12-13`؛ لا تفعّله على بيئة أخرى دون مراجعة/نسخة احتياطية.
+- `FINANCE_FX_WORKER_INTERVAL_SECONDS` اختياري، افتراضي `300`.
+- `FINANCE_FX_WORKER_STARTUP_DELAY_SECONDS` اختياري، افتراضي `10`.
+- `FINANCE_FX_WORKER_BATCH_SIZE` اختياري، افتراضي `5`.
 - مفاتيح Web Push (`PUSH_VAPID_*`) اختيارية، وتلزم فقط عند تفعيل Push.
 
 ### `apps/frontend/.env.local`
@@ -236,10 +240,10 @@ npm run test -w @arkan/backend
 اختبارات مركزة:
 
 ```powershell
-npm run test -w @arkan/backend -- finance.spec.ts fx-rate.spec.ts finance-fx-backfill.spec.ts finance-fx-backfill-guard.spec.ts frontend-finance-model.spec.ts
+npm run test -w @arkan/backend -- finance-fx-reconciliation.spec.ts finance.spec.ts fx-rate.spec.ts finance-fx-backfill.spec.ts finance-fx-backfill-guard.spec.ts frontend-finance-model.spec.ts
 ```
 
-يوجد حاليًا **100 ملف spec** في `apps/backend/test`.
+يوجد حاليًا **101 ملف spec** في `apps/backend/test`.
 
 ### فحوصات الجودة
 
@@ -294,6 +298,16 @@ docker build -f docker/frontend.Dockerfile --build-arg NEXT_PUBLIC_API_URL=<publ
 ```
 
 **مهم:** Compose الحالي لا يشغّل frontend/backend/migration/proxy. لا تعتبره نشرًا إنتاجيًا. راجع [TODO.md](TODO.md) قبل VPS.
+
+### Finance FX worker
+
+المعالجة التاريخية التلقائية موجودة داخل backend. تم تفعيلها محليًا على `arkan_crm` بتاريخ `2026-12-13`، وتم التحقق من أول تحويل تاريخي بنجاح. الكود يظل `FINANCE_FX_WORKER_ENABLED=false` افتراضيًا للبيئات الأخرى. لا تفعّلها على بيئة أخرى قبل:
+1. التحقق من migration 27 ونسخة احتياطية.
+2. معاينة الحركات غير المحوّلة للقراءة فقط.
+3. تفعيل `FINANCE_FX_WORKER_ENABLED=true` بعد المراجعة.
+4. مراقبة أول تحويل والتحقق من عدم تغيّر المبالغ الأصلية.
+
+خطة التفعيل الكاملة في `docs/reports/finance-automatic-historical-fx-reconciliation.md`، ونتيجة التفعيل الفعلية في `docs/reports/finance-fx-worker-real-activation.md`. لا يوجد زر تحويل أو حقل سعر يدوي.
 
 ## 11. ما لا ينتقل عبر GitHub
 

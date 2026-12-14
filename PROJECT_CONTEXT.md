@@ -1,6 +1,6 @@
 # Arkan Real Estate CRM — Project Context
 
-آخر مراجعة للكود: **2026-12-10**، قبل commit تحديث التوثيق. الفرع: `main`.
+آخر مراجعة للكود: **2026-12-13**، قبل commit تحديث التوثيق. الفرع: `main`.
 
 هذا الملف يصف **حالة الكود الفعلي** في المستودع، وليس خطة مستقبلية ولا ادعاء جاهزية إنتاجية. لا يحتوي أي أسرار أو قيم بيئة حقيقية. عند التعارض بين هذا الملف وتقرير قديم، فالكود الحالي هو المرجع.
 
@@ -38,11 +38,11 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 - الإشعارات داخل التطبيق، Web Push اختياري، وسجل نظام OWNER مبني على `AuditLog`.
 - لوحات المدير والموظف تعتمد على بيانات حقيقية في معظم بطاقاتها.
 - تخزين صور محلي خاص مع إعادة ترميز وإزالة metadata وفحص بايتات.
-- **27 migration** متعقبة، و**100 ملف spec** في الخادم، وبناء/typecheck/lint ناجح.
+- **27 migration** متعقبة، و**101 ملف spec** في الخادم، وبناء/typecheck/lint ناجح.
 
 ### منفّذ لكنه يحتاج إعدادًا أو تفعيلًا
 
-- **Finance FX:** الكود والترحيل والاختبارات موجودة، لكن migration رقم 27 لم يُطبّق على قاعدة `arkan_crm` الحقيقية وقت التقرير، والحركة القديمة EGP تحتاج Backfill منفصلًا.
+- **Finance FX:** migration رقم 27 مطبّق على `arkan_crm`، والـworker التلقائي مفعّل محليًا منذ `2026-12-13`. تم التحقق من تحويل حركة EGP تاريخية بنجاح، والـworker يبقى مفعّلًا للمعالجة المستقبلية. الكود يظل `FINANCE_FX_WORKER_ENABLED=false` افتراضيًا للبيئات الأخرى.
 - **Web Push:** الكود موجود، لكنه يحتاج مفاتيح VAPID وHTTPS واشتراك متصفح.
 - **CSP:** خط إنتاج التجزئة والتحقق موجود، والوضع المحلي `report-only`؛ لم يُفعّل `enforce` على التطبيق الفعلي.
 - **الصور:** التخزين الحالي على filesystem محلي عبر `STORAGE_ROOT`؛ يحتاج volume دائمًا ونسخًا احتياطيًا على VPS.
@@ -80,7 +80,7 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 | Auth | JWT HS256 + opaque refresh + scrypt؛ HttpOnly cookies + CSRF في cookie mode |
 | Validation | Joi `18.x`، class-validator `0.14.x`، class-transformer `0.5.x` |
 | Styling | CSS Modules، تصميم Astra-glass عربي RTL، IBM Plex Sans Arabic |
-| Tests | Jest `30.x`، Supertest `7.x`، 100 ملف spec |
+| Tests | Jest `30.x`، Supertest `7.x`، 101 ملف spec |
 | Storage | Filesystem محلي خاص، قابل للاستبدال بـ S3 لاحقًا |
 | Hosting | لا مزوّد إنتاج أو domain/TLS/CI/CD مثبت في المستودع |
 
@@ -166,7 +166,7 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 | `apps/backend/src/prisma`, `health`, `jobs` | Prisma، الصحة، Redis queue |
 | `apps/backend/src/*` | وحدات المجال (بعضها منفّذ وبعضها placeholder) |
 | `apps/backend/prisma` | schema، migrations، seed، promote-owner |
-| `apps/backend/test` | 100 ملف spec |
+| `apps/backend/test` | 101 ملف spec |
 | `packages/shared` | عقود مشتركة وأنواع الأدوار |
 | `scripts` | أدوات تطوير وفحص draft/NFC |
 | `docker` و`docker-compose.yml` | صور تطبيق وخدمات بيانات محلية |
@@ -207,14 +207,17 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 - السعر والمبلغ المحفوظان ثابتان ولا يُعاد حسابهما لاحقًا.
 - ملخصات Finance بالدينار فقط وتعتمد `reportingAmount`؛ الصفوف `UNRESOLVED` تُستبعد وتُعدّ في `unresolvedCount` وتظهر تحذيرًا.
 - بطاقة الحركة تعرض المبلغ الأصلي؛ التفاصيل تعرض المعادل وسعر الصرف وتاريخه والمزود.
+- يوجد **worker مصالحة تاريخية تلقائي** داخل الخادم (بدون Redis أو queue): يكتشف `reportingAmount = null` أو `UNRESOLVED`، يعالج دفعات صغيرة، يبدأ بعد startup، ويتكرر بفترة قابلة للضبط، مع backoff عند فشل المزوّد وإيقاف نظيف.
+- الـworker **معطّل افتراضيًا في الكود** عبر `FINANCE_FX_WORKER_ENABLED=false`، لكنه **مفعّل محليًا على `arkan_crm`** منذ `2026-12-13`. التفعيل على أي بيئة أخرى يحتاج مراجعة ونسخة احتياطية. الـCLI الحالي يبقى fallback محميًا.
+- نتيجة التفعيل المحلي: تم تحويل حركة EGP تاريخية واحدة بنجاح، وحُفظ سعر المزوّد وتاريخه والمبلغ المعادل، دون تغيير المبلغ الأصلي أو العملة أو الاتجاه أو `sourceId`.
 
 ### Migrations وبيانات جديدة/قديمة
 
 - كل الـ27 migration موجودة في `apps/backend/prisma/migrations`.
 - أحدث migration: `20261122120000_finance_fx_reporting`.
 - **قاعدة جديدة وفارغة:** `prisma migrate deploy` يطبّق الـ27، ومنها FX. لا Backfill مطلوب.
-- **قاعدة `arkan_crm` القديمة:** migration رقم 27 لم يُطبّق وقت التقرير. الحركة القديمة EGP تحتاج Backfill منفصلًا بعد موافقة ونسخة احتياطية. لا تُطبّق تلقائيًا.
-- سكربت FX Backfill:
+- **قاعدة `arkan_crm` القديمة:** migration رقم 27 مطبّق، و`financeSchemaReady` صحيح. الـworker مفعّل محليًا، وتم تحويل الحركة القديمة EGP تلقائيًا. أي بيئة أخرى تحتاج تفعيلًا معتمدًا ونسخة احتياطية.
+- سكربت FX Backfill (fallback محمي):
   - `finance:fx:preview` للقراءة فقط.
   - `finance:fx:backfill:test` محصور حاليًا بقاعدة `arkan_crm_api_test`.
 
@@ -335,6 +338,10 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 - `AUTH_COOKIE_MODE` (`legacy` / `dual` / `cookie`)
 - `COOKIE_SECURE`
 - `STORAGE_ROOT` (اختياري)
+- `FINANCE_FX_WORKER_ENABLED` (افتراضي `false`؛ لا تفعّله على قاعدة حقيقية دون مراجعة)
+- `FINANCE_FX_WORKER_INTERVAL_SECONDS` (افتراضي `300`)
+- `FINANCE_FX_WORKER_STARTUP_DELAY_SECONDS` (افتراضي `10`)
+- `FINANCE_FX_WORKER_BATCH_SIZE` (افتراضي `5`)
 - `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (اختيارية)
 - `RATE_LIMIT_*` (اختيارية)
 - `TRUST_PROXY` (اختياري)
@@ -392,7 +399,7 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 | `node scripts/test-form-drafts.cjs` | draft harness |
 | `node scripts/test-nfc-attendance.cjs` | NFC mock logic |
 
-- 100 ملف spec في `apps/backend/test`.
+- 101 ملف spec في `apps/backend/test`.
 - اختبارات التكامل تستخدم PostgreSQL حقيقية مع `TEST_DATABASE_URL`.
 - لا E2E/Playwright/Cypress، ولا CI، ولا coverage thresholds.
 - اختبار الهيكل ظهر فيه فشل عابر مرة واحدة؛ يحتاج تثبيتًا.
@@ -437,7 +444,6 @@ Arkan CRM (أركان الخليج العقارية) تطبيق عربي RTL ل�
 12. لا CI/E2E/coverage gates.
 13. تحذيرات اعتماديات Prisma CLI.
 14. التقارير/التسويق/الرواتب/S3/AI غير مكتملة.
-15. Finance FX على قاعدة `arkan_crm` القديمة يحتاج migration + Backfill منفصلين.
 
 ## Important Technical Decisions
 
@@ -484,7 +490,7 @@ GitHub يستضيف الكود فقط، وليس قاعدة البيانات أ�
 - Compose الحالي: PostgreSQL + Redis فقط.
 - لا provider/domain/TLS/CI/CD/Reverse Proxy/Backups إنتاجية.
 - قاعدة جديدة: طبّق كل الـ27 migrations.
-- قاعدة `arkan_crm` القديمة: migration 27 وBackfill منفصلان.
+- قاعدة `arkan_crm` القديمة: migration 27 مطبّق، والـworker مفعّل محليًا؛ تم تحويل الحركة القديمة EGP بنجاح.
 - VPS غير جاهز قبل `TODO.md` — قسم «قبل VPS».
 
 ## Current Data Flows
@@ -494,9 +500,10 @@ GitHub يستضيف الكود فقط، وليس قاعدة البيانات أ�
 3. **Client review:** employee proposal → `ClientReviewRequest` → manager/owner decision in transaction → materialize/approve → notification/audit.
 4. **Deal/Finance:** deal create transaction → Deal + Commission rows + FinanceMovement(s) + audit; payout claim → movement update + notification.
 5. **Finance FX:** manual EGP expense → provider quote outside transaction → Decimal conversion → persist original + reporting + rate/date/provider → KWD summaries; unresolved legacy rows flagged.
-6. **Follow-up:** canonical data sync → subject → entry/reschedule → notification/reminder → supervision/history.
-7. **Attendance:** Coming Soon، لا data flow خادمي.
-8. **Reports/Marketing:** Coming Soon.
+6. **FX reconciliation worker:** startup/periodic pass → bounded batch of missing metadata → historical quote per transaction date → conditional update only FX columns → summaries update on next normal Finance read/refresh.
+7. **Follow-up:** canonical data sync → subject → entry/reschedule → notification/reminder → supervision/history.
+8. **Attendance:** Coming Soon، لا data flow خادمي.
+9. **Reports/Marketing:** Coming Soon.
 
 ## Next Recommended Tasks
 
@@ -510,7 +517,7 @@ GitHub يستضيف الكود فقط، وليس قاعدة البيانات أ�
 6. تخزين صور دائم.
 7. HTTPS/Reverse Proxy/Backups/Monitoring.
 8. اختبارات متصفح نهائية.
-9. إن لزم استخدام قاعدة `arkan_crm` القديمة: migration 27 + Backfill بعد موافقة/نسخة احتياطية.
+9. مراقبة دورات Finance FX worker والتأكد من استمرار المعالجة التلقائية. التفعيل المحلي والتحويل الأول تمّا بنجاح.
 
 ## AI Agent Handoff Instructions
 
@@ -530,4 +537,6 @@ GitHub يستضيف الكود فقط، وليس قاعدة البيانات أ�
 - جاهزية VPS غير مؤكدة؛ راجع `TODO.md` والتقارير الحديثة:
   - `docs/reports/arkan-code-quality-architecture-audit.md`
   - `docs/reports/finance-automatic-fx-conversion.md`
+  - `docs/reports/finance-automatic-historical-fx-reconciliation.md`
+  - `docs/reports/finance-fx-worker-real-activation.md`
   - `docs/reports/arkan-second-computer-handover.md`
