@@ -125,12 +125,13 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
 - النسخ الاحتياطية.
 - الملفات المولدة.
 
-**النتيجة:** لا أسرار أو credentials في الملفات المرفوعة.
+**النتيجة:** لا أسرار أو credentials في الملفات المرفوعة. تم اكتشاف قيمة مشتقة صغيرة داخل تقرير FX بعد الرفع الأول، وأُزيلت من الشجرة الحالية في Commit 4 (دون force-push).
 
 ### إجراءات حماية إضافية
 
 - تم استبعاد `docs/reports/finance-fx-worker-real-activation.md` من Git لأنه يحتوي مبالغ وحركات مالية حقيقية.
 - تم تنقية `PROJECT_CONTEXT.md` و`README.md` و`TODO.md` و`docs/reports/finance-automatic-historical-fx-reconciliation.md` من المبالغ والأسعار والتواريخ المالية الحقيقية.
+- أُزيلت قيمة مشتقة متبقية من تقرير FX في Commit 4 بعد مراجعة ما بعد الرفع.
 - بقي تقرير التفعيل الحقيقي محليًا فقط، غير متعقب وغير مرفوع.
 - لم يُضمَّن `.env` أو `.env.local` أو `backups/`.
 - لم يُضمَّن `apps/frontend/next-env.d.ts` (لم يكن ضمن التغييرات عند التجهيز).
@@ -159,8 +160,13 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
 - `docs/reports/followups-supervision-freeze-investigation.md`
 - `docs/reports/followups-supervision-freeze-fix.md`
 
-### Commit 3 — هذا التقرير
+### Commit 3 — تقرير المزامنة
 
+- `docs/reports/arkan-final-git-sync.md`
+
+### Commit 4 — تنقية ما بعد الرفع
+
+- `docs/reports/finance-automatic-historical-fx-reconciliation.md`
 - `docs/reports/arkan-final-git-sync.md`
 
 ---
@@ -186,9 +192,11 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
   - `feat(finance): automate historical FX reconciliation`
 - **Commit 2:** `84070ec49c0fe4e17073f1d3ae9fbaca144698ae`
   - `fix(followups): restore employee supervision loading`
-- **Commit 3:** هذا التقرير.
+- **Commit 3:** `c5769eb9b914872928b9abe5577fe5077f05ea2d`
+  - `docs: record final GitHub sync`
+- **Commit 4:** هذا التعديل التوثيقي.
+  - `docs: redact activation amount from FX report`
   - يُقرأ الـhash النهائي بـ`git rev-parse HEAD` بعد إنشاء هذا الملف.
-  - عنوان الـcommit: `docs: record final GitHub sync`.
 
 ---
 
@@ -212,7 +220,14 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
   - `498e786` — Finance FX
   - `84070ec` — Follow-ups fix
 
-### بعد Commit 3 (هذا التقرير)
+### بعد Commit 3
+
+- `HEAD == origin/main == c5769eb9b914872928b9abe5577fe5077f05ea2d`
+- `AHEAD = 0`
+- `BEHIND = 0`
+- تم التحقق فعليًا بعد `git fetch origin`.
+
+### بعد Commit 4 (تنقية ما بعد الرفع)
 
 سيُعاد التحقق بعد رفعه:
 
@@ -228,17 +243,18 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
 - `docs/reports/finance-fx-worker-real-activation.md` — متعقب؟ **لا**؛ ملف محلي غير مرفوع بسبب احتوائه بيانات مالية حقيقية.
 - `.env` و`.env.local` — مستثناة ومحلية.
 - لا تعديلات مصدرية أخرى غير مرفوعة.
-- لا commits محلية غير مدفوعة بعد رفع التقرير (يُتحقق بعد الدفع).
+- لا commits محلية غير مدفوعة بعد رفع Commit 4 (يُتحقق بعد الدفع).
 
 ---
 
 ## 11. مشاكل أو مخاطر متبقية
 
 1. تقرير التفعيل الحقيقي غير موجود على GitHub بسبب منع رفع البيانات المالية الحقيقية. يبقى محليًا للمراجعة/الأرشفة الآمنة.
-2. التحقق البصري لمتابعات الموظفين في متصفح OWNER/MANAGER لم يُنفّذ في جلسة مسجّلة أثناء هذه الجولة؛ المستخدم أكد أن التبويب أصبح يعمل. الاختبارات الآلية والبناء ناجحة.
-3. Finance FX worker مفعّل محليًا ويستمر في العمل؛ لم يُعدّل في هذه المهمة.
-4. يوجد خطأ قديم غير مرتبط في سجل backend بسبب تعذر وصول Prisma إلى PostgreSQL مؤقتًا (`FinanceFxReconciliationService`/`PushDispatcher`) قبل إعادة التشغيل؛ الـworker الحالي أُعيد تشغيله. لم يُعالج ضمن هذه المهمة.
-5. لا توجد اختبارات E2E/متصفح آلية لهذا الإصلاح؛ اختبار الانحدار الحالي ساكن (source contract) بسبب عدم وجود React component harness في المشروع.
+2. **شفافية:** قيمة مشتقة صغيرة ظهرت في تقرير FX ضمن Commit 1 ثم أُزيلت في Commit 4. لم يُستخدم force-push أو إعادة كتابة تاريخ؛ لذلك تبقى القيمة في تاريخ Commit 1. لا توجد أسماء عملاء أو مبالغ أصلية أو معرّفات في التقرير المرفوع.
+3. التحقق البصري لمتابعات الموظفين في متصفح OWNER/MANAGER لم يُنفّذ في جلسة مسجّلة أثناء هذه الجولة؛ المستخدم أكد أن التبويب أصبح يعمل. الاختبارات الآلية والبناء ناجحة.
+4. Finance FX worker مفعّل محليًا ويستمر في العمل؛ لم يُعدّل في هذه المهمة.
+5. يوجد خطأ قديم غير مرتبط في سجل backend بسبب تعذر وصول Prisma إلى PostgreSQL مؤقتًا (`FinanceFxReconciliationService`/`PushDispatcher`) قبل إعادة التشغيل؛ الـworker الحالي أُعيد تشغيله. لم يُعالج ضمن هذه المهمة.
+6. لا توجد اختبارات E2E/متصفح آلية لهذا الإصلاح؛ اختبار الانحدار الحالي ساكن (source contract) بسبب عدم وجود React component harness في المشروع.
 
 ---
 
@@ -246,5 +262,6 @@ npm run test -w @arkan/backend -- frontend-followups-model.spec.ts frontend-mana
 
 - التعديلان المطلوبان تم حفظهما في commitين منفصلين ورفعهما إلى `origin/main`.
 - تم التحقق من تطابق `HEAD` مع `origin/main` بعد الرفع الأول.
-- تم استبعاد البيانات المالية الحقيقية من كل ما رُفع.
-- التقرير النهائي يُضاف في commit توثيق ثالث ثم يُتحقق من الريموت مرة أخيرة.
+- تم استبعاد تقرير التفعيل الحقيقي، وتنقية الملفات المرفوعة من المبالغ المالية الحقيقية.
+- أُزيلت قيمة مشتقة متبقية من الشجرة الحالية في Commit 4، مع توثيق أثرها في تاريخ Commit 1 دون force-push.
+- تقرير المزامنة والتقرير النهائي يُضافان في commit توثيق رابع ثم يُتحقق من الريموت مرة أخيرة.
